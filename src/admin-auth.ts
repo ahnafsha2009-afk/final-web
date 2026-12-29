@@ -209,6 +209,8 @@ export interface SubmissionMeta {
   mimeType: string;
   fileSize: number;
   driveUrl: string;
+  driveFileId?: string;
+  directViewUrl?: string;
   createdAt: string;
 }
 
@@ -245,9 +247,40 @@ export interface Naf9RegistrationRow {
   rejectionReason: string;
   ticketId: string | null;
   ticketEmailSentAt?: string | null;
+  caReferralCode?: string;
+  clubMemberRef?: string;
+  referralStatus?: 'none' | 'pending' | 'awarded' | 'reversed';
+  awardedPoints?: number;
+  pointsAwardedAt?: string | null;
   isLensation: boolean;
   submissions: SubmissionMeta[];
   createdAt: string;
+}
+
+export interface PublicReferralFieldHints {
+  caRefPlaceholder: string;
+  caRefComment: string;
+  clubMemberPlaceholder: string;
+  clubMemberComment: string;
+}
+
+export interface ReferralSettingsConfig extends PublicReferralFieldHints {
+  soloPoints: number;
+  paidEventPoints: number;
+  freeEventPoints: number;
+  pointMode: 'max' | 'stack' | 'category_only';
+  updatedBy?: string;
+  updatedAt?: string | null;
+}
+
+export interface ClubMemberReferralRow {
+  id: number;
+  normalizedName: string;
+  memberName: string;
+  referralCount: number;
+  totalPoints: number;
+  segments: Array<{ segmentTitle: string; count: number; points: number }>;
+  updatedAt: string;
 }
 
 export interface PaymentMethodRow {
@@ -316,6 +349,11 @@ export interface CaRegistrationRow {
   customAnswers: Record<string, CaCustomAnswerEntry>;
   hasPhoto: boolean;
   photoMime: string;
+  photoFileId?: string;
+  photoUrl?: string;
+  photoDirectUrl?: string;
+  photoFileName?: string;
+  photoFileSize?: number;
   status: 'submitted' | 'selected' | 'rejected';
   emailSentAt: string | null;
   caSelectionEmailSentAt: string | null;
@@ -323,6 +361,8 @@ export interface CaRegistrationRow {
   selectedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  referralCount?: number;
+  totalPoints?: number;
 }
 
 export interface CaConflictPayload {
@@ -450,10 +490,47 @@ declare global {
         senderNumber: string;
         trxId: string;
         team: string;
+        caReferralCode?: string;
+        clubMemberRef?: string;
       }) => Promise<{ id: number; regId: string; status: string }>;
+      getPublicReferralFieldHints: () => Promise<PublicReferralFieldHints>;
       resubmitPayment: (regDbId: number, method: string, senderNumber: string, trxId: string) => Promise<void>;
-      uploadLensationFile: (regDbId: number, file: File) => Promise<SubmissionMeta>;
-      saveLensationDrive: (regDbId: number, driveUrl: string) => Promise<SubmissionMeta>;
+      uploadDirectToGas: (
+        params: {
+          type: 'ca' | 'lensation';
+          file: File;
+          regId?: number;
+          name?: string;
+          institution?: string;
+        },
+        onProgress?: (percent: number, statusText: string) => void,
+      ) => Promise<{
+        fileId: string;
+        fileUrl: string;
+        directViewUrl: string;
+        fileName: string;
+        mimeType: string;
+        fileSize: number;
+      }>;
+      uploadLensationFile: (
+        regDbId: number,
+        file: File,
+        onProgress?: (percent: number, statusText: string) => void,
+      ) => Promise<SubmissionMeta>;
+      saveLensationDrive: (
+        regDbId: number,
+        driveUrlOrMeta:
+          | string
+          | {
+              driveUrl?: string;
+              fileUrl?: string;
+              fileId?: string;
+              directViewUrl?: string;
+              fileName?: string;
+              mimeType?: string;
+              fileSize?: number;
+            },
+      ) => Promise<SubmissionMeta>;
       downloadSubmissionFile: (subId: number, fileName: string) => Promise<void>;
       deleteSubmission: (subId: number) => Promise<void>;
       downloadTicketPdf: (ticket: UnifiedTicket) => void;
@@ -471,6 +548,8 @@ declare global {
       verifyPayment: (regDbId: number) => Promise<{
         ok: boolean;
         ticketId: string | null;
+        referralAwarded?: boolean;
+        referralPoints?: number;
         emailSent?: boolean;
         alreadySent?: boolean;
         emailSkipped?: boolean;
@@ -507,8 +586,13 @@ declare global {
         rollNo?: string;
         phone?: string;
         customAnswers?: Record<string, string>;
-        photoBase64: string;
+        photoBase64?: string;
         photoMime?: string;
+        photoFileId?: string;
+        photoUrl?: string;
+        photoDirectUrl?: string;
+        photoFileName?: string;
+        photoFileSize?: number;
       }) => Promise<CaRegistrationRow>;
       updateMyCaRegistration: (payload: {
         fullName: string;
@@ -516,6 +600,11 @@ declare global {
         rollNo?: string;
         photoBase64?: string;
         photoMime?: string;
+        photoFileId?: string;
+        photoUrl?: string;
+        photoDirectUrl?: string;
+        photoFileName?: string;
+        photoFileSize?: number;
       }) => Promise<CaRegistrationRow>;
       listCaRegistrations: () => Promise<CaRegistrationRow[]>;
       fetchAdminCaPhotoUrl: (id: number) => Promise<string | null>;
@@ -545,6 +634,17 @@ declare global {
       rejectCaAdmin: (id: number) => Promise<CaRegistrationRow>;
       getCaSettingsAdmin: () => Promise<CaSettingsConfig>;
       saveCaSettingsAdmin: (settings: CaSettingsConfig) => Promise<CaSettingsConfig>;
+      getReferralSettingsAdmin: () => Promise<ReferralSettingsConfig>;
+      saveReferralSettingsAdmin: (payload: Partial<ReferralSettingsConfig>) => Promise<ReferralSettingsConfig>;
+      listClubMemberReferralsAdmin: () => Promise<ClubMemberReferralRow[]>;
+      recalculateReferralPointsAdmin: () => Promise<{
+        ok: boolean;
+        awardedRegistrations: number;
+        totalPointsAwarded: number;
+        casWithReferrals: number;
+        clubMembersCount: number;
+        pointMode: string;
+      }>;
       onUserChange: (cb: (u: AccessUser | null) => void) => void;
     };
   }
@@ -926,9 +1026,30 @@ window.NDOBAC_AUTH = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to submit registration.');
-    return body as { id: number; regId: string; status: string };
+    const parsed = await readJsonResponse<{ error?: string; id: number; regId: string; status: string }>(
+      res,
+      '/api/naf9/register',
+    );
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to submit registration.');
+    }
+    return parsed.data;
+  },
+  async getPublicReferralFieldHints() {
+    const res = await fetch('/api/naf9/referral-fields', { cache: 'no-store' });
+    const parsed = await readJsonResponse<PublicReferralFieldHints & { error?: string }>(
+      res,
+      '/api/naf9/referral-fields',
+    );
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      return {
+        caRefPlaceholder: 'e.g. NDC-2027-XXXX (optional)',
+        caRefComment: 'Optional: Enter your Campus Ambassador referral code.',
+        clubMemberPlaceholder: 'Club member full name (optional)',
+        clubMemberComment: 'Optional: Referred by an NDOBAC club member? Write their full name.',
+      };
+    }
+    return parsed.data;
   },
   async resubmitPayment(regDbId: number, method: string, senderNumber: string, trxId: string) {
     const res = await authFetch(`/api/naf9/registrations/${regDbId}/resubmit`, {
@@ -938,30 +1059,225 @@ window.NDOBAC_AUTH = {
     const body = await res.json();
     if (!res.ok) throw new Error(body?.error || 'Failed to resubmit payment.');
   },
-  async uploadLensationFile(regDbId: number, file: File) {
-    if (file.size > 5 * 1024 * 1024) {
-      throw new Error('File must be 5 MB or smaller.');
+  async uploadDirectToGas(params, onProgress) {
+    const file = params.file;
+    if (!file || file.size <= 0) {
+      throw new Error('Empty file cannot be uploaded. Please choose a valid file.');
     }
-    const res = await authFetch(`/api/naf9/registrations/${regDbId}/submission/file`, {
+
+    const mimeType = (file.type || 'application/octet-stream').split(';')[0]!.trim().toLowerCase() || 'application/octet-stream';
+    onProgress?.(4, 'Preparing direct Google Drive upload…');
+
+    const cfgRes = await authFetch('/api/uploads/config', {
       method: 'POST',
-      headers: {
-        'Content-Type': file.type || 'application/octet-stream',
-        'X-File-Name': encodeURIComponent(file.name),
-        'X-File-Type': file.type || 'application/octet-stream',
-      },
-      body: file,
+      body: JSON.stringify({
+        type: params.type,
+        regId: params.regId,
+        name: params.name,
+        institution: params.institution,
+        originalFileName: file.name || 'upload',
+        mimeType,
+        fileSize: file.size,
+      }),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'File upload failed.');
-    return body.submission as SubmissionMeta;
+    const cfgParsed = await readJsonResponse<{
+      enabled?: boolean;
+      uploadUrl?: string;
+      uploadToken?: string;
+      uploadId?: string;
+      expiresAt?: number;
+      fileName?: string;
+      mimeType?: string;
+      singleMaxBytes?: number;
+      chunkRawBytes?: number;
+      error?: string;
+    }>(cfgRes, '/api/uploads/config');
+
+    if (!cfgParsed.ok || !cfgParsed.data) {
+      throw new Error(cfgParsed.errorMessage || 'Could not initialize direct Google Drive upload.');
+    }
+    if (!cfgParsed.data.enabled || !cfgParsed.data.uploadUrl || !cfgParsed.data.uploadToken) {
+      throw new Error(
+        cfgParsed.data.error ||
+          'Direct Google Drive upload is not configured yet. Please paste a Google Drive link instead.',
+      );
+    }
+
+    const uploadUrl = cfgParsed.data.uploadUrl;
+    if (!/^https:\/\//i.test(uploadUrl)) {
+      throw new Error('Upload service URL must use secure https://.');
+    }
+    const uploadToken = cfgParsed.data.uploadToken;
+    const standardizedFileName = cfgParsed.data.fileName || file.name || 'upload';
+    const finalMime = cfgParsed.data.mimeType || mimeType;
+    const singleMaxBytes = Math.max(512 * 1024, Number(cfgParsed.data.singleMaxBytes) || 4 * 1024 * 1024);
+    const chunkRawBytes = Math.max(256 * 1024, Number(cfgParsed.data.chunkRawBytes) || 3 * 1024 * 1024);
+
+    const blobToBase64 = (blob: Blob): Promise<string> =>
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const raw = String(reader.result || '');
+          const comma = raw.indexOf(',');
+          resolve(comma >= 0 ? raw.slice(comma + 1) : raw);
+        };
+        reader.onerror = () => reject(new Error('Failed to read selected file.'));
+        reader.readAsDataURL(blob);
+      });
+
+    const postToGas = async (payload: Record<string, unknown>) => {
+      // text/plain avoids CORS preflight against Google Apps Script Web Apps
+      const res = await fetch(uploadUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload),
+      });
+      const text = await res.text();
+      let parsed: Record<string, unknown> | null = null;
+      try {
+        parsed = JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        throw new Error(`Upload service returned an unexpected response (HTTP ${res.status || 'unknown'}).`);
+      }
+      if (!res.ok || parsed['ok'] === false) {
+        const msg = typeof parsed['error'] === 'string' ? parsed['error'] : 'Direct Drive upload failed.';
+        throw new Error(msg);
+      }
+      return parsed;
+    };
+
+    const normalizeGasOutput = (raw: Record<string, unknown>) => {
+      const fileId = typeof raw['fileId'] === 'string' ? raw['fileId'].trim() : '';
+      const fileUrl =
+        typeof raw['fileUrl'] === 'string' && raw['fileUrl'].trim()
+          ? raw['fileUrl'].trim()
+          : typeof raw['driveUrl'] === 'string' && raw['driveUrl'].trim()
+            ? raw['driveUrl'].trim()
+            : fileId
+              ? `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`
+              : '';
+      const rawDirect =
+        typeof raw['directViewUrl'] === 'string' && raw['directViewUrl'].trim()
+          ? raw['directViewUrl'].trim()
+          : fileId
+            ? `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`
+            : fileUrl;
+      if (!fileUrl || !/^https:\/\//i.test(fileUrl)) {
+        throw new Error('Upload service did not return a valid Google Drive file URL.');
+      }
+      const directViewUrl = /^https:\/\//i.test(rawDirect) ? rawDirect : fileUrl;
+      return {
+        fileId,
+        fileUrl,
+        directViewUrl,
+        fileName: standardizedFileName,
+        mimeType: finalMime,
+        fileSize: file.size,
+      };
+    };
+
+    if (file.size <= singleMaxBytes) {
+      onProgress?.(20, 'Reading original file…');
+      const base64Data = await blobToBase64(file);
+      onProgress?.(55, 'Uploading original quality to Google Drive…');
+      const gasRes = await postToGas({
+        uploadToken,
+        fileSize: file.size,
+        base64Data,
+      });
+      onProgress?.(100, 'Upload complete!');
+      return normalizeGasOutput(gasRes);
+    }
+
+    // Large file (15-50+ MB): chunked upload directly to GAS (streams via Drive resumable upload or safe base64 fallback)
+    const totalChunks = Math.ceil(file.size / chunkRawBytes);
+    try {
+      for (let i = 0; i < totalChunks; i++) {
+        const start = i * chunkRawBytes;
+        const end = Math.min(file.size, start + chunkRawBytes);
+        const chunkPct = Math.min(90, Math.round(10 + (i / totalChunks) * 80));
+        onProgress?.(chunkPct, `Uploading chunk ${i + 1} of ${totalChunks} directly to Google Drive…`);
+        const base64Chunk = await blobToBase64(file.slice(start, end));
+
+        let chunkRes: Record<string, unknown>;
+        try {
+          chunkRes = await postToGas({
+            action: 'chunk',
+            uploadToken,
+            chunkIndex: i,
+            totalChunks,
+            totalSize: file.size,
+            base64Chunk,
+          });
+        } catch (firstErr) {
+          // One quick retry on transient network/GAS hiccup (server handles idempotency)
+          const msg = firstErr instanceof Error ? firstErr.message : '';
+          if (/expired|unauthorized|out of order|maximum allowed/i.test(msg)) {
+            throw firstErr;
+          }
+          onProgress?.(chunkPct, `Retrying chunk ${i + 1} of ${totalChunks}…`);
+          chunkRes = await postToGas({
+            action: 'chunk',
+            uploadToken,
+            chunkIndex: i,
+            totalChunks,
+            totalSize: file.size,
+            base64Chunk,
+          });
+        }
+
+        // Resumable upload finalizes automatically on the last chunk (no extra complete call needed)
+        if (chunkRes['fileId'] && (chunkRes['fileUrl'] || chunkRes['driveUrl'])) {
+          onProgress?.(100, 'Upload complete!');
+          return normalizeGasOutput(chunkRes);
+        }
+      }
+
+      onProgress?.(94, 'Assembling high-resolution file in Google Drive…');
+      const finalRes = await postToGas({
+        action: 'complete',
+        uploadToken,
+        totalChunks,
+        totalSize: file.size,
+      });
+      onProgress?.(100, 'Upload complete!');
+      return normalizeGasOutput(finalRes);
+    } catch (err) {
+      // Best-effort abort so GAS cancels resumable sessions and trashes any __tmp_* chunk files
+      void postToGas({ action: 'abort', uploadToken }).catch(() => {});
+      throw err;
+    }
   },
-  async saveLensationDrive(regDbId: number, driveUrl: string) {
+  async uploadLensationFile(regDbId: number, file: File, onProgress) {
+    if (!file || file.size <= 0) {
+      throw new Error('Empty file cannot be uploaded. Please choose a valid file.');
+    }
+    const uploaded = await window.NDOBAC_AUTH.uploadDirectToGas(
+      {
+        type: 'lensation',
+        file,
+        regId: regDbId,
+      },
+      onProgress,
+    );
+    onProgress?.(98, 'Saving submission metadata…');
+    return window.NDOBAC_AUTH.saveLensationDrive(regDbId, {
+      fileId: uploaded.fileId,
+      fileUrl: uploaded.fileUrl,
+      directViewUrl: uploaded.directViewUrl,
+      fileName: uploaded.fileName,
+      mimeType: uploaded.mimeType,
+      fileSize: uploaded.fileSize,
+    });
+  },
+  async saveLensationDrive(regDbId: number, driveUrlOrMeta) {
+    const payload = typeof driveUrlOrMeta === 'string' ? { driveUrl: driveUrlOrMeta } : driveUrlOrMeta;
     const res = await authFetch(`/api/naf9/registrations/${regDbId}/submission/drive`, {
       method: 'POST',
-      body: JSON.stringify({ driveUrl }),
+      body: JSON.stringify(payload),
     });
     const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Could not save Drive link.');
+    if (!res.ok) throw new Error(body?.error || 'Could not save Drive submission.');
     return body.submission as SubmissionMeta;
   },
   async downloadSubmissionFile(subId: number, fileName: string) {
@@ -1006,6 +1322,8 @@ window.NDOBAC_AUTH = {
     return {
       ok: Boolean(body.ok),
       ticketId: (body.ticketId ?? null) as string | null,
+      referralAwarded: Boolean(body.referralAwarded),
+      referralPoints: typeof body.referralPoints === 'number' ? body.referralPoints : 0,
       emailSent: Boolean(body.emailSent),
       alreadySent: Boolean(body.alreadySent),
       emailSkipped: Boolean(body.emailSkipped),
@@ -1349,6 +1667,53 @@ window.NDOBAC_AUTH = {
       throw new Error(parsed.errorMessage || 'Failed to load check-in attribution feed.');
     }
     return (parsed.data.checkins || []) as ScannerCheckinRow[];
+  },
+  async getReferralSettingsAdmin() {
+    const endpoint = '/api/admin/referrals/settings';
+    const res = await authFetch(endpoint, { cache: 'no-store' });
+    const parsed = await readJsonResponse<{ error?: string; settings?: ReferralSettingsConfig }>(res, endpoint);
+    if (!parsed.ok || !parsed.isJson || !parsed.data?.settings) {
+      throw new Error(parsed.errorMessage || 'Failed to load referral settings.');
+    }
+    return parsed.data.settings;
+  },
+  async saveReferralSettingsAdmin(payload) {
+    const endpoint = '/api/admin/referrals/settings';
+    const res = await authFetch(endpoint, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    const parsed = await readJsonResponse<{ error?: string; settings?: ReferralSettingsConfig }>(res, endpoint);
+    if (!parsed.ok || !parsed.isJson || !parsed.data?.settings) {
+      throw new Error(parsed.errorMessage || 'Failed to save referral settings.');
+    }
+    return parsed.data.settings;
+  },
+  async listClubMemberReferralsAdmin() {
+    const endpoint = '/api/admin/referrals/club-members';
+    const res = await authFetch(endpoint, { cache: 'no-store' });
+    const parsed = await readJsonResponse<{ error?: string; members?: ClubMemberReferralRow[] }>(res, endpoint);
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to load club member referrals.');
+    }
+    return (parsed.data.members || []) as ClubMemberReferralRow[];
+  },
+  async recalculateReferralPointsAdmin() {
+    const endpoint = '/api/admin/ca/recalculate-points';
+    const res = await authFetch(endpoint, { method: 'POST' });
+    const parsed = await readJsonResponse<{
+      ok: boolean;
+      error?: string;
+      awardedRegistrations: number;
+      totalPointsAwarded: number;
+      casWithReferrals: number;
+      clubMembersCount: number;
+      pointMode: string;
+    }>(res, endpoint);
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to recalculate referral points.');
+    }
+    return parsed.data;
   },
   onUserChange(cb) {
     listeners.push(cb);

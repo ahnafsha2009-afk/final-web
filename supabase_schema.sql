@@ -147,9 +147,11 @@ CREATE TABLE IF NOT EXISTS "naf9_submissions" (
   "file_size" integer NOT NULL DEFAULT 0 CHECK ("file_size" >= 0),
   "file_data" bytea,
   "drive_url" text NOT NULL DEFAULT '',
+  "drive_file_id" text NOT NULL DEFAULT '',
+  "direct_view_url" text NOT NULL DEFAULT '',
   "created_at" timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT "chk_submission_payload" CHECK (
-    ("kind" = 'drive_link' AND btrim("drive_url") <> '')
+    (btrim("drive_url") <> '')
     OR ("kind" = 'file' AND "file_data" IS NOT NULL AND octet_length("file_data") <= 5242880)
   )
 );
@@ -186,6 +188,11 @@ CREATE TABLE IF NOT EXISTS "ca_registrations" (
   "custom_answers" jsonb NOT NULL DEFAULT '{}'::jsonb,
   "photo_data" bytea,
   "photo_mime" text NOT NULL DEFAULT '',
+  "photo_file_id" text NOT NULL DEFAULT '',
+  "photo_url" text NOT NULL DEFAULT '',
+  "photo_direct_url" text NOT NULL DEFAULT '',
+  "photo_file_name" text NOT NULL DEFAULT '',
+  "photo_file_size" integer NOT NULL DEFAULT 0 CHECK ("photo_file_size" >= 0),
   "ca_code" text UNIQUE,
   "status" text NOT NULL DEFAULT 'submitted' CHECK ("status" IN ('submitted', 'selected', 'rejected')),
   "email_sent_at" timestamptz,
@@ -220,6 +227,11 @@ BEGIN
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "custom_answers" jsonb NOT NULL DEFAULT '{}'::jsonb;
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_data" bytea;
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_mime" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_file_id" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_url" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_direct_url" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_file_name" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_file_size" integer NOT NULL DEFAULT 0;
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "email_sent_at" timestamptz;
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "ca_selection_email_sent_at" timestamptz;
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "selected_by" text;

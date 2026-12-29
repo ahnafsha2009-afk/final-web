@@ -1,13 +1,71 @@
 import crypto from 'crypto';
 import QRCode from 'qrcode';
 import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
-import { db, ensureTicketSecurityColumns } from './index.ts';
-import { naf9Registrations, naf9Submissions, participants, paymentMethods } from './schema.ts';
+import { db, ensureTicketSecurityColumns, primaryPool } from './index.ts';
+import { naf9Registrations, naf9Submissions, participants, paymentMethods, referralPointLedger } from './schema.ts';
 import { logAuditEvent } from './access.ts';
 import { generateQrJti, signOpaqueQrJti } from '../lib/qr-sign.ts';
 import { sendEventTicketEmail } from '../lib/mailer.ts';
+import {
+  buildStandardizedFileName,
+  normalizeDriveUploadResult,
+  sanitizeFileSize,
+  sanitizeMimeType,
+  sanitizeStoredFileName,
+} from '../lib/drive-upload.ts';
+import {
+  awardReferralPointsTx,
+  ensureReferralSchemaReady,
+  recomputeCaTotalsTx,
+  recomputeClubMemberTotalsTx,
+  reverseReferralPointsTx,
+  sanitizeClubMemberRef,
+  validateOptionalCaReferralCode,
+} from './referrals.ts';
 
-export const MAX_SUBMISSION_BYTES = 5 * 1024 * 1024; // 5 MB (matches DB octet_length CHECK)
+export const MAX_SUBMISSION_BYTES = 5 * 1024 * 1024; // Legacy DB octet_length limit only
+
+let submissionsSchemaEnsurePromise: Promise<void> | null = null;
+
+export async function ensureSubmissionsDriveColumns(): Promise<void> {
+  if (!submissionsSchemaEnsurePromise) {
+    submissionsSchemaEnsurePromise = (async () => {
+      try {
+        const colRes = await primaryPool.query(
+          `SELECT column_name
+           FROM information_schema.columns
+           WHERE table_schema = 'public' AND table_name = 'naf9_submissions'`,
+        );
+        const existing = new Set(
+          (colRes.rows || []).map((r) => String((r as Record<string, unknown>)['column_name'] || '')),
+        );
+        if (!existing.has('drive_file_id') || !existing.has('direct_view_url')) {
+          await primaryPool.query(`
+            DO $$
+            BEGIN
+              ALTER TABLE "naf9_submissions" ADD COLUMN IF NOT EXISTS "drive_file_id" text NOT NULL DEFAULT '';
+              ALTER TABLE "naf9_submissions" ADD COLUMN IF NOT EXISTS "direct_view_url" text NOT NULL DEFAULT '';
+              ALTER TABLE "naf9_submissions" DROP CONSTRAINT IF EXISTS "chk_submission_payload";
+              ALTER TABLE "naf9_submissions"
+                ADD CONSTRAINT "chk_submission_payload"
+                CHECK (
+                  (btrim("drive_url") <> '')
+                  OR ("kind" = 'file' AND "file_data" IS NOT NULL AND octet_length("file_data") <= 5242880)
+                );
+            END
+            $$;
+          `);
+        }
+      } catch {
+        /* ignore if DDL is managed externally */
+      }
+    })().catch((err) => {
+      submissionsSchemaEnsurePromise = null;
+      throw err;
+    });
+  }
+  await submissionsSchemaEnsurePromise;
+}
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -72,6 +130,8 @@ export interface SubmissionMeta {
   mimeType: string;
   fileSize: number;
   driveUrl: string;
+  driveFileId: string;
+  directViewUrl: string;
   createdAt: string;
 }
 
@@ -83,6 +143,8 @@ function formatSubmissionMeta(row: {
   mimeType: string;
   fileSize: number;
   driveUrl: string;
+  driveFileId?: string;
+  directViewUrl?: string;
   createdAt: Date;
 }): SubmissionMeta {
   return {
@@ -91,8 +153,10 @@ function formatSubmissionMeta(row: {
     kind: row.kind,
     fileName: row.fileName,
     mimeType: row.mimeType,
-    fileSize: row.fileSize,
+    fileSize: Number(row.fileSize) || 0,
     driveUrl: row.driveUrl,
+    driveFileId: row.driveFileId || '',
+    directViewUrl: row.directViewUrl || '',
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -698,8 +762,12 @@ export async function createNaf9Registration(
     senderNumber?: string;
     trxId?: string;
     teamMembers?: string;
+    caReferralCode?: string;
+    clubMemberRef?: string;
   },
 ) {
+  await ensureReferralSchemaReady();
+
   const participantName = input.participantName.trim().slice(0, 120);
   const institutionName = input.institutionName.trim().slice(0, 160);
   const segmentTitle = input.segmentTitle.trim().slice(0, 80);
@@ -718,6 +786,10 @@ export async function createNaf9Registration(
   );
 
   await assertUniqueActiveTrx(verifiedPay.methodName, verifiedPay.trxId);
+
+  const caReferralCode = await validateOptionalCaReferralCode(input.caReferralCode);
+  const clubMemberRef = sanitizeClubMemberRef(input.clubMemberRef);
+  const hasRef = Boolean(caReferralCode || clubMemberRef);
 
   let created;
   try {
@@ -739,6 +811,11 @@ export async function createNaf9Registration(
         senderNumber: verifiedPay.senderNumber,
         trxId: verifiedPay.trxId,
         teamMembers: (input.teamMembers || '').trim().slice(0, 240),
+        caReferralCode,
+        clubMemberRef,
+        referralStatus: hasRef ? 'pending' : 'none',
+        awardedPoints: 0,
+        pointsAwardedAt: null,
         status: 'pending',
       })
       .returning();
@@ -751,7 +828,7 @@ export async function createNaf9Registration(
 }
 
 export async function getMyNaf9PortalData(ownerUid: string) {
-  await ensureTicketSecurityColumns();
+  await Promise.all([ensureTicketSecurityColumns(), ensureSubmissionsDriveColumns()]);
   const regs = await db
     .select()
     .from(naf9Registrations)
@@ -770,6 +847,8 @@ export async function getMyNaf9PortalData(ownerUid: string) {
             mimeType: naf9Submissions.mimeType,
             fileSize: naf9Submissions.fileSize,
             driveUrl: naf9Submissions.driveUrl,
+            driveFileId: naf9Submissions.driveFileId,
+            directViewUrl: naf9Submissions.directViewUrl,
             createdAt: naf9Submissions.createdAt,
           })
           .from(naf9Submissions)
@@ -906,6 +985,33 @@ export async function resubmitNaf9Payment(
   return updated;
 }
 
+export async function getVerifiedLensationRegistrationForUpload(
+  ownerUid: string,
+  regDbId: number,
+) {
+  const [reg] = await db
+    .select({
+      id: naf9Registrations.id,
+      participantName: naf9Registrations.participantName,
+      institutionName: naf9Registrations.institutionName,
+      segmentId: naf9Registrations.segmentId,
+      segmentTitle: naf9Registrations.segmentTitle,
+      status: naf9Registrations.status,
+    })
+    .from(naf9Registrations)
+    .where(and(eq(naf9Registrations.id, regDbId), eq(naf9Registrations.ownerUid, ownerUid)))
+    .limit(1);
+
+  if (!reg) throw new Error('Registration not found.');
+  if (!isLensationSegment(reg.segmentTitle, reg.segmentId)) {
+    throw new Error('File uploads are only allowed for verified Lensation entries.');
+  }
+  if (reg.status !== 'verified') {
+    throw new Error('Your Lensation payment must be verified before uploading entries.');
+  }
+  return reg;
+}
+
 export async function addNaf9FileSubmission(
   ownerUid: string,
   regDbId: number,
@@ -965,8 +1071,19 @@ export async function addNaf9FileSubmission(
 export async function addNaf9DriveSubmission(
   ownerUid: string,
   regDbId: number,
-  rawDriveUrl: string,
+  input:
+    | string
+    | {
+        driveUrl?: string;
+        fileUrl?: string;
+        fileId?: string;
+        directViewUrl?: string;
+        fileName?: string;
+        mimeType?: string;
+        fileSize?: number;
+      },
 ) {
+  await ensureSubmissionsDriveColumns();
   const [reg] = await db
     .select()
     .from(naf9Registrations)
@@ -981,7 +1098,38 @@ export async function addNaf9DriveSubmission(
     throw new Error('Your Lensation payment must be verified before submitting.');
   }
 
-  const driveUrl = validateDriveUrl(rawDriveUrl);
+  const payload = typeof input === 'string' ? { driveUrl: input } : input || {};
+  const hasRichMeta = Boolean(
+    payload.fileId || payload.fileUrl || payload.directViewUrl || payload.fileName,
+  );
+  const normalized = hasRichMeta
+    ? normalizeDriveUploadResult({
+        fileId: payload.fileId,
+        fileUrl: payload.fileUrl,
+        directViewUrl: payload.directViewUrl,
+        driveUrl: payload.driveUrl,
+      })
+    : {
+        fileId: '',
+        fileUrl: validateDriveUrl(String(payload.driveUrl || '')),
+        directViewUrl: validateDriveUrl(String(payload.driveUrl || '')),
+      };
+
+  const fileMime = payload.mimeType
+    ? sanitizeMimeType(payload.mimeType, 'application/octet-stream')
+    : 'text/uri-list';
+  const fileSize = sanitizeFileSize(payload.fileSize);
+  const rawName = String(payload.fileName || '').trim();
+  const fileName = rawName
+    ? sanitizeStoredFileName(rawName, 'Lensation Entry')
+    : hasRichMeta
+      ? buildStandardizedFileName({
+          name: reg.participantName,
+          institution: reg.institutionName,
+          label: reg.segmentTitle || 'Lensation',
+          mimeType: fileMime,
+        })
+      : `${reg.participantName} - ${reg.institutionName} - Drive Link`.slice(0, 160);
 
   const [saved] = await db
     .insert(naf9Submissions)
@@ -989,10 +1137,13 @@ export async function addNaf9DriveSubmission(
       registrationId: reg.id,
       ownerUid,
       kind: 'drive_link',
-      fileName: 'Drive Link',
-      mimeType: 'text/uri-list',
-      fileSize: 0,
-      driveUrl,
+      fileName,
+      mimeType: fileMime,
+      fileSize,
+      fileData: null,
+      driveUrl: normalized.fileUrl,
+      driveFileId: normalized.fileId,
+      directViewUrl: normalized.directViewUrl,
     })
     .returning({
       id: naf9Submissions.id,
@@ -1002,6 +1153,8 @@ export async function addNaf9DriveSubmission(
       mimeType: naf9Submissions.mimeType,
       fileSize: naf9Submissions.fileSize,
       driveUrl: naf9Submissions.driveUrl,
+      driveFileId: naf9Submissions.driveFileId,
+      directViewUrl: naf9Submissions.directViewUrl,
       createdAt: naf9Submissions.createdAt,
     });
 
@@ -1052,7 +1205,11 @@ export async function deleteNaf9Submission(
 }
 
 export async function listAdminPayments() {
-  await ensureTicketSecurityColumns();
+  await Promise.all([
+    ensureTicketSecurityColumns(),
+    ensureReferralSchemaReady(),
+    ensureSubmissionsDriveColumns(),
+  ]);
   const [regs, subs] = await Promise.all([
     db.select().from(naf9Registrations).orderBy(desc(naf9Registrations.createdAt)).limit(500),
     db
@@ -1064,6 +1221,8 @@ export async function listAdminPayments() {
         mimeType: naf9Submissions.mimeType,
         fileSize: naf9Submissions.fileSize,
         driveUrl: naf9Submissions.driveUrl,
+        driveFileId: naf9Submissions.driveFileId,
+        directViewUrl: naf9Submissions.directViewUrl,
         createdAt: naf9Submissions.createdAt,
       })
       .from(naf9Submissions)
@@ -1128,6 +1287,11 @@ export async function listAdminPayments() {
       rejectionReason: r.rejectionReason,
       ticketId: r.ticketId,
       ticketEmailSentAt: r.ticketEmailSentAt ? r.ticketEmailSentAt.toISOString() : null,
+      caReferralCode: r.caReferralCode || '',
+      clubMemberRef: r.clubMemberRef || '',
+      referralStatus: r.referralStatus || 'none',
+      awardedPoints: Number(r.awardedPoints) || 0,
+      pointsAwardedAt: r.pointsAwardedAt ? r.pointsAwardedAt.toISOString() : null,
       isLensation: isLensationSegment(r.segmentTitle, r.segmentId),
       submissions: subsByReg.get(r.id) || [],
       createdAt: r.createdAt.toISOString(),
@@ -1140,25 +1304,42 @@ export async function verifyRegistrationPayment(
   actorEmail: string,
   actorUid: string,
 ) {
-  const [reg] = await db
-    .select()
-    .from(naf9Registrations)
-    .where(eq(naf9Registrations.id, regDbId))
-    .limit(1);
+  await ensureReferralSchemaReady();
 
-  if (!reg) throw new Error('Registration not found.');
+  const txResult = await db.transaction(async (tx) => {
+    const [reg] = await tx
+      .select()
+      .from(naf9Registrations)
+      .where(eq(naf9Registrations.id, regDbId))
+      .limit(1);
 
-  await db
-    .update(naf9Registrations)
-    .set({
-      status: 'verified',
-      rejectionReason: '',
-      verifiedBy: actorEmail,
-      verifiedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(eq(naf9Registrations.id, regDbId));
+    if (!reg) throw new Error('Registration not found.');
 
+    await tx
+      .update(naf9Registrations)
+      .set({
+        status: 'verified',
+        rejectionReason: '',
+        verifiedBy: actorEmail,
+        verifiedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(naf9Registrations.id, regDbId));
+
+    const refAward = await awardReferralPointsTx(tx, {
+      id: reg.id,
+      regId: reg.regId,
+      segmentTitle: reg.segmentTitle,
+      amount: reg.amount,
+      teamMembers: reg.teamMembers,
+      caReferralCode: reg.caReferralCode || '',
+      clubMemberRef: reg.clubMemberRef || '',
+    });
+
+    return { reg, refAward };
+  });
+
+  const { reg, refAward } = txResult;
   const ticketId = await syncUnifiedParticipantPass(reg.ownerUid);
 
   let emailResult: {
@@ -1177,10 +1358,16 @@ export async function verifyRegistrationPayment(
     actorUid,
     'verify_payment',
     reg.regId,
-    `Verified ${reg.participantName} — ${reg.segmentTitle} (TK ${reg.amount}) → Ticket ${ticketId}${emailResult.emailSent ? ' (ticket email sent)' : emailResult.alreadySent ? ' (ticket email already sent)' : ''}`,
+    `Verified ${reg.participantName} — ${reg.segmentTitle} (TK ${reg.amount}) → Ticket ${ticketId}${refAward.awarded ? ` (+${refAward.points} ref pts)` : ''}${emailResult.emailSent ? ' (ticket email sent)' : emailResult.alreadySent ? ' (ticket email already sent)' : ''}`,
   );
 
-  return { ok: true, ticketId, ...emailResult };
+  return {
+    ok: true,
+    ticketId,
+    referralAwarded: refAward.awarded,
+    referralPoints: refAward.points,
+    ...emailResult,
+  };
 }
 
 export async function resendRegistrationTicketEmailAdmin(
@@ -1222,25 +1409,33 @@ export async function rejectRegistrationPayment(
   actorEmail: string,
   actorUid: string,
 ) {
-  const [reg] = await db
-    .select()
-    .from(naf9Registrations)
-    .where(eq(naf9Registrations.id, regDbId))
-    .limit(1);
+  await ensureReferralSchemaReady();
 
-  if (!reg) throw new Error('Registration not found.');
   const cleanReason =
     reason.trim().slice(0, 300) ||
     'Transaction ID did not match our payment statement. Please double-check and resubmit.';
 
-  await db
-    .update(naf9Registrations)
-    .set({
-      status: 'rejected',
-      rejectionReason: cleanReason,
-      updatedAt: new Date(),
-    })
-    .where(eq(naf9Registrations.id, regDbId));
+  const { reg, refRev } = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(naf9Registrations)
+      .where(eq(naf9Registrations.id, regDbId))
+      .limit(1);
+
+    if (!existing) throw new Error('Registration not found.');
+
+    await tx
+      .update(naf9Registrations)
+      .set({
+        status: 'rejected',
+        rejectionReason: cleanReason,
+        updatedAt: new Date(),
+      })
+      .where(eq(naf9Registrations.id, regDbId));
+
+    const reversed = await reverseReferralPointsTx(tx, regDbId, 'reversed');
+    return { reg: existing, refRev: reversed };
+  });
 
   // Re-sync unified pass segments (keeps remaining verified segments if any)
   await syncUnifiedParticipantPass(reg.ownerUid);
@@ -1250,10 +1445,10 @@ export async function rejectRegistrationPayment(
     actorUid,
     'reject_payment',
     reg.regId,
-    `Rejected ${reg.participantName} (${reg.segmentTitle}): ${cleanReason}`,
+    `Rejected ${reg.participantName} (${reg.segmentTitle}): ${cleanReason}${refRev.reversed ? ` (reversed ${refRev.pointsRemoved} ref pts)` : ''}`,
   );
 
-  return { ok: true };
+  return { ok: true, referralReversed: refRev.reversed };
 }
 
 export async function updateRegistrationAdmin(
@@ -1325,15 +1520,40 @@ export async function deleteRegistrationAdmin(
   actorEmail: string,
   actorUid: string,
 ) {
-  const [reg] = await db
-    .select()
-    .from(naf9Registrations)
-    .where(eq(naf9Registrations.id, regDbId))
-    .limit(1);
+  await ensureReferralSchemaReady();
 
-  if (!reg) throw new Error('Registration not found.');
+  const { reg, ledgerRemoved } = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(naf9Registrations)
+      .where(eq(naf9Registrations.id, regDbId))
+      .limit(1);
 
-  await db.delete(naf9Registrations).where(eq(naf9Registrations.id, regDbId));
+    if (!existing) throw new Error('Registration not found.');
+
+    const [ledgerRow] = await tx
+      .select({
+        caRegistrationId: referralPointLedger.caRegistrationId,
+        clubMemberNorm: referralPointLedger.clubMemberNorm,
+        pointsAwarded: referralPointLedger.pointsAwarded,
+      })
+      .from(referralPointLedger)
+      .where(eq(referralPointLedger.registrationId, regDbId))
+      .limit(1);
+
+    // Deleting naf9_registrations cascades referral_point_ledger row
+    await tx.delete(naf9Registrations).where(eq(naf9Registrations.id, regDbId));
+
+    if (ledgerRow?.caRegistrationId !== null && ledgerRow?.caRegistrationId !== undefined) {
+      await recomputeCaTotalsTx(tx, ledgerRow.caRegistrationId);
+    }
+    if (ledgerRow?.clubMemberNorm) {
+      await recomputeClubMemberTotalsTx(tx, ledgerRow.clubMemberNorm);
+    }
+
+    return { reg: existing, ledgerRemoved: ledgerRow ?? null };
+  });
+
   await syncUnifiedParticipantPass(reg.ownerUid);
 
   await logAuditEvent(
@@ -1341,6 +1561,6 @@ export async function deleteRegistrationAdmin(
     actorUid,
     'delete_registration',
     reg.regId,
-    `Deleted ${reg.participantName} — ${reg.segmentTitle}`,
+    `Deleted ${reg.participantName} — ${reg.segmentTitle}${ledgerRemoved ? ` (reversed ${ledgerRemoved.pointsAwarded} ref pts)` : ''}`,
   );
 }

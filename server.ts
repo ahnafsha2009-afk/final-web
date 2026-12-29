@@ -2,7 +2,6 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 import QRCode from 'qrcode';
 import { ALLOWED_SECTION_KEYS, type SectionKey } from './src/db/schema.ts';
 import {
@@ -36,7 +35,6 @@ import {
 } from './src/db/gate.ts';
 import {
   addNaf9DriveSubmission,
-  addNaf9FileSubmission,
   createNaf9Registration,
   createPaymentMethodAdmin,
   deleteNaf9Submission,
@@ -44,10 +42,10 @@ import {
   deleteRegistrationAdmin,
   getMyNaf9PortalData,
   getSubmissionFileForDownload,
+  getVerifiedLensationRegistrationForUpload,
   listAdminPayments,
   listAllPaymentMethodsAdmin,
   listPublicPaymentMethods,
-  MAX_SUBMISSION_BYTES,
   rejectRegistrationPayment,
   resendRegistrationTicketEmailAdmin,
   resubmitNaf9Payment,
@@ -55,6 +53,12 @@ import {
   updateRegistrationAdmin,
   verifyRegistrationPayment,
 } from './src/db/naf9.ts';
+import {
+  buildStandardizedFileName,
+  getGasUploadConfig,
+  sanitizeMimeType,
+} from './src/lib/drive-upload.ts';
+import { createSignedUploadToken } from './src/lib/upload-token.ts';
 import {
   CaConflictError,
   getCaPhotoByIdAdmin,
@@ -70,6 +74,13 @@ import {
   updateCaFieldsAdmin,
   updateMyCaRegistration,
 } from './src/db/ca.ts';
+import {
+  getPublicReferralFieldHints,
+  getReferralSettingsAdmin,
+  listClubMemberReferralsAdmin,
+  recalculateAllReferralPointsAdmin,
+  saveReferralSettingsAdmin,
+} from './src/db/referrals.ts';
 import { QrSigningConfigError, signOpaqueQrJti } from './src/lib/qr-sign.ts';
 import {
   requireAuth,
@@ -165,14 +176,21 @@ const CONTENT_SECURITY_POLICY = [
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https:",
   isProd
-    ? "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com"
-    : "connect-src 'self' ws: wss: https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com",
+    ? "connect-src 'self' https://script.google.com https://script.googleusercontent.com https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com"
+    : "connect-src 'self' ws: wss: https://script.google.com https://script.googleusercontent.com https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com",
   "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
   "object-src 'none'",
   "base-uri 'self'",
 ].join('; ');
 
-async function start() {
+export interface CreateAppOptions {
+  enableVite?: boolean;
+  enableScheduler?: boolean;
+}
+
+export async function createApp(options: CreateAppOptions = {}) {
+  const enableVite = options.enableVite ?? !isProd;
+  const enableScheduler = options.enableScheduler ?? false;
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -682,12 +700,99 @@ async function start() {
     }
   });
 
+  // Protected Direct-to-GAS upload target config (bypasses Vercel 4.5 MB body limit)
+  app.post('/api/uploads/config', requireAuth, async (req: AuthRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const uploadType = req.body?.type === 'ca' ? 'ca' : req.body?.type === 'lensation' ? 'lensation' : '';
+    if (!uploadType) {
+      res.status(400).json({ error: 'Invalid upload type. Must be "ca" or "lensation".' });
+      return;
+    }
+
+    const originalFileName =
+      typeof req.body?.originalFileName === 'string' ? req.body.originalFileName : '';
+    const mimeType = sanitizeMimeType(req.body?.mimeType, 'application/octet-stream');
+
+    let standardizedFileName = '';
+    try {
+      if (uploadType === 'ca') {
+        const isGoogle = req.signInProvider === 'google.com' && req.user?.email_verified === true;
+        if (!isGoogle) {
+          res.status(403).json({
+            error: 'Campus Ambassador uploads require a verified Google sign-in.',
+            code: 'GOOGLE_SIGN_IN_REQUIRED',
+          });
+          return;
+        }
+        const name = typeof req.body?.name === 'string' ? req.body.name : req.dbUser!.displayName || 'Applicant';
+        const institution = typeof req.body?.institution === 'string' ? req.body.institution : 'Institution';
+        standardizedFileName = buildStandardizedFileName({
+          name,
+          institution,
+          label: 'CA',
+          originalFileName,
+          mimeType,
+        });
+      } else {
+        const regDbId = Number(req.body?.regId);
+        if (!Number.isInteger(regDbId) || regDbId <= 0) {
+          res.status(400).json({ error: 'Valid registration ID is required for Lensation uploads.' });
+          return;
+        }
+        const reg = await getVerifiedLensationRegistrationForUpload(req.dbUser!.uid, regDbId);
+        standardizedFileName = buildStandardizedFileName({
+          name: reg.participantName,
+          institution: reg.institutionName,
+          label: reg.segmentTitle || 'Lensation',
+          originalFileName,
+          mimeType,
+        });
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Upload authorization failed.';
+      res.status(400).json({ error: msg });
+      return;
+    }
+
+    const cfg = getGasUploadConfig();
+    if (!cfg.enabled) {
+      res.json({
+        enabled: false,
+        type: uploadType,
+        fileName: standardizedFileName,
+        mimeType,
+        error: 'Direct Google Drive upload is not configured yet (set GAS_UPLOAD_URL and GAS_UPLOAD_SECRET).',
+      });
+      return;
+    }
+
+    const session = createSignedUploadToken(cfg.secret, {
+      uid: req.dbUser!.uid,
+      type: uploadType,
+      fileName: standardizedFileName,
+      mimeType,
+    });
+
+    res.json({
+      enabled: true,
+      type: uploadType,
+      uploadUrl: cfg.uploadUrl,
+      uploadToken: session.uploadToken,
+      uploadId: session.uploadId,
+      expiresAt: session.expiresAt,
+      fileName: standardizedFileName,
+      mimeType,
+      singleMaxBytes: cfg.singleMaxBytes,
+      chunkRawBytes: cfg.chunkRawBytes,
+    });
+  });
+
   app.post(
     '/api/ca/register',
     requireAuth,
     requireGoogleSignIn,
     caRegisterRateLimiter,
-    express.json({ limit: '8mb' }),
+    express.json({ limit: '4mb' }),
     async (req: AuthRequest, res) => {
       res.setHeader('Cache-Control', 'no-store');
       const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName : '';
@@ -702,8 +807,16 @@ async function start() {
         !Array.isArray(req.body.customAnswers)
           ? (req.body.customAnswers as Record<string, unknown>)
           : undefined;
-      const photoBase64 = typeof req.body?.photoBase64 === 'string' ? req.body.photoBase64 : '';
+      const photoBase64 = typeof req.body?.photoBase64 === 'string' ? req.body.photoBase64 : undefined;
       const photoMime = typeof req.body?.photoMime === 'string' ? req.body.photoMime : '';
+      const photoFileId = typeof req.body?.photoFileId === 'string' ? req.body.photoFileId : undefined;
+      const photoUrl = typeof req.body?.photoUrl === 'string' ? req.body.photoUrl : undefined;
+      const photoDirectUrl =
+        typeof req.body?.photoDirectUrl === 'string' ? req.body.photoDirectUrl : undefined;
+      const photoFileName =
+        typeof req.body?.photoFileName === 'string' ? req.body.photoFileName : undefined;
+      const photoFileSize =
+        req.body?.photoFileSize !== undefined ? Number(req.body.photoFileSize) : undefined;
 
       try {
         const ca = await registerCampusAmbassador(req.dbUser!.uid, req.dbUser!.email, {
@@ -715,6 +828,11 @@ async function start() {
           customAnswers,
           photoBase64,
           photoMime,
+          photoFileId,
+          photoUrl,
+          photoDirectUrl,
+          photoFileName,
+          photoFileSize,
         });
         scheduleBackupSync();
         res.status(201).json({ ok: true, ca });
@@ -738,7 +856,7 @@ async function start() {
     requireAuth,
     requireGoogleSignIn,
     caRegisterRateLimiter,
-    express.json({ limit: '8mb' }),
+    express.json({ limit: '4mb' }),
     async (req: AuthRequest, res) => {
       res.setHeader('Cache-Control', 'no-store');
       if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
@@ -791,6 +909,57 @@ async function start() {
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Failed to save CA settings.';
       res.status(400).json({ error: msg });
+    }
+  });
+
+  // Strictly Main Admin-only referral points & club member referral routes
+  app.post('/api/admin/ca/recalculate-points', requireAuth, requireSuperAdmin, async (req: AuthRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const result = await recalculateAllReferralPointsAdmin(req.dbUser!.email, req.dbUser!.uid);
+      scheduleBackupSync();
+      res.json({ ok: true, ...result });
+    } catch (error) {
+      console.error('POST /api/admin/ca/recalculate-points error:', error);
+      res.status(500).json({ error: 'Failed to recalculate referral points.' });
+    }
+  });
+
+  app.get('/api/admin/referrals/settings', requireAuth, requireSuperAdmin, async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const settings = await getReferralSettingsAdmin();
+      res.json({ settings });
+    } catch (error) {
+      console.error('GET /api/admin/referrals/settings error:', error);
+      res.status(500).json({ error: 'Failed to load referral settings.' });
+    }
+  });
+
+  app.put('/api/admin/referrals/settings', requireAuth, requireSuperAdmin, async (req: AuthRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const payload =
+        req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+          ? (req.body as Record<string, unknown>)
+          : {};
+      const settings = await saveReferralSettingsAdmin(payload, req.dbUser!.email, req.dbUser!.uid);
+      scheduleBackupSync();
+      res.json({ ok: true, settings });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Failed to save referral settings.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  app.get('/api/admin/referrals/club-members', requireAuth, requireSuperAdmin, async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const members = await listClubMemberReferralsAdmin();
+      res.json({ members });
+    } catch (error) {
+      console.error('GET /api/admin/referrals/club-members error:', error);
+      res.status(500).json({ error: 'Failed to load club member referrals.' });
     }
   });
 
@@ -947,6 +1116,18 @@ async function start() {
     }
   });
 
+  // Strictly public field hints ONLY (placeholders & UI comments — zero points, counts, or rankings)
+  app.get('/api/naf9/referral-fields', async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const fields = await getPublicReferralFieldHints();
+      res.json(fields);
+    } catch (error) {
+      console.error('GET /api/naf9/referral-fields error:', error);
+      res.status(500).json({ error: 'Failed to load referral field hints.' });
+    }
+  });
+
   // Submit a new 9th NAF segment registration (linked to signed-in user, pending payment verification)
   app.post('/api/naf9/register', requireAuth, async (req: AuthRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -964,6 +1145,8 @@ async function start() {
         senderNumber: typeof req.body?.senderNumber === 'string' ? req.body.senderNumber : '',
         trxId: typeof req.body?.trxId === 'string' ? req.body.trxId : '',
         teamMembers: typeof req.body?.team === 'string' ? req.body.team : '',
+        caReferralCode: typeof req.body?.caReferralCode === 'string' ? req.body.caReferralCode : '',
+        clubMemberRef: typeof req.body?.clubMemberRef === 'string' ? req.body.clubMemberRef : '',
       });
       scheduleBackupSync();
       res.status(201).json({
@@ -1002,33 +1185,17 @@ async function start() {
     }
   });
 
-  // Upload Lensation entry file (image/PDF/any file ≤ 5 MB) directly into PostgreSQL bytea
-  app.post(
-    '/api/naf9/registrations/:id/submission/file',
-    requireAuth,
-    express.raw({ type: '*/*', limit: MAX_SUBMISSION_BYTES }),
-    async (req: AuthRequest, res) => {
-      res.setHeader('Cache-Control', 'no-store');
-      const regDbId = Number(req.params['id']);
-      if (!Number.isInteger(regDbId) || regDbId <= 0) {
-        res.status(400).json({ error: 'Invalid registration ID.' });
-        return;
-      }
-      const rawName = decodeURIComponent(String(req.headers['x-file-name'] || 'submission'));
-      const rawMime = String(req.headers['x-file-type'] || req.headers['content-type'] || 'application/octet-stream');
-      const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-      try {
-        const meta = await addNaf9FileSubmission(req.dbUser!.uid, regDbId, rawName, rawMime, buf);
-        scheduleBackupSync();
-        res.status(201).json({ ok: true, submission: meta });
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : 'Failed to upload file.';
-        res.status(400).json({ error: msg });
-      }
-    },
-  );
+  // Never accept raw binary uploads through Express/Vercel serverless functions (4.5 MB body limit)
+  app.post('/api/naf9/registrations/:id/submission/file', requireAuth, async (_req: AuthRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(410).json({
+      error:
+        'Binary uploads through the server are disabled so high-resolution files are not limited to 4.5 MB. Please use the direct Google Drive upload flow or attach a Drive link.',
+      code: 'USE_DIRECT_UPLOAD',
+    });
+  });
 
-  // Attach Lensation Google Drive link (https:// only, verified Lensation registrations only)
+  // Save Lensation Drive upload metadata ({ fileId, fileUrl, directViewUrl, fileName, mimeType, fileSize }) or fallback driveUrl
   app.post('/api/naf9/registrations/:id/submission/drive', requireAuth, async (req: AuthRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const regDbId = Number(req.params['id']);
@@ -1037,12 +1204,27 @@ async function start() {
       return;
     }
     const driveUrl = typeof req.body?.driveUrl === 'string' ? req.body.driveUrl : '';
+    const fileUrl = typeof req.body?.fileUrl === 'string' ? req.body.fileUrl : undefined;
+    const fileId = typeof req.body?.fileId === 'string' ? req.body.fileId : undefined;
+    const directViewUrl =
+      typeof req.body?.directViewUrl === 'string' ? req.body.directViewUrl : undefined;
+    const fileName = typeof req.body?.fileName === 'string' ? req.body.fileName : undefined;
+    const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType : undefined;
+    const fileSize = req.body?.fileSize !== undefined ? Number(req.body.fileSize) : undefined;
     try {
-      const meta = await addNaf9DriveSubmission(req.dbUser!.uid, regDbId, driveUrl);
+      const meta = await addNaf9DriveSubmission(req.dbUser!.uid, regDbId, {
+        driveUrl,
+        fileUrl,
+        fileId,
+        directViewUrl,
+        fileName,
+        mimeType,
+        fileSize,
+      });
       scheduleBackupSync();
       res.status(201).json({ ok: true, submission: meta });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Failed to save link.';
+      const msg = error instanceof Error ? error.message : 'Failed to save Drive metadata.';
       res.status(400).json({ error: msg });
     }
   });
@@ -1734,14 +1916,15 @@ async function start() {
     },
   );
 
-  // Vite middleware in dev; built static dist/ in production
-  if (!isProd) {
+  // Vite middleware in dev (only when explicitly enabled); built static dist/ for standalone Node prod
+  if (enableVite) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
+  } else if (!process.env['VERCEL']) {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
     app.get('*', (req, res) => {
@@ -1754,13 +1937,45 @@ async function start() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`NDOBAC server listening on http://0.0.0.0:${PORT}`);
+  if (enableScheduler && !process.env['VERCEL']) {
     startBackupSyncScheduler();
-  });
+  }
+
+  return app;
 }
 
-start().catch((err) => {
-  console.error('Server failed to start:', err);
-  process.exit(1);
-});
+function readCliArg(name: string): string | undefined {
+  const idx = process.argv.indexOf(name);
+  if (idx !== -1 && process.argv[idx + 1]) {
+    return process.argv[idx + 1];
+  }
+  const prefixed = process.argv.find((arg) => arg.startsWith(`${name}=`));
+  return prefixed ? prefixed.slice(name.length + 1) : undefined;
+}
+
+function isRunningDirectly(): boolean {
+  if (process.env['VERCEL'] || !process.argv[1]) return false;
+  const entry = path.resolve(process.argv[1]);
+  const self = path.resolve(__filename);
+  if (entry === self) return true;
+  const stripExt = (p: string) => p.replace(/\.(ts|mts|cts|js|mjs|cjs)$/, '');
+  return stripExt(entry) === stripExt(self);
+}
+
+if (isRunningDirectly()) {
+  const cliPort = Number(readCliArg('--port'));
+  const listenPort = Number.isFinite(cliPort) && cliPort > 0 ? cliPort : PORT;
+  const listenHost = readCliArg('--host') || process.env['HOST'] || '0.0.0.0';
+
+  createApp({ enableVite: !isProd, enableScheduler: false })
+    .then((app) => {
+      app.listen(listenPort, listenHost, () => {
+        console.log(`NDOBAC server listening on http://${listenHost}:${listenPort}`);
+        startBackupSyncScheduler();
+      });
+    })
+    .catch((err) => {
+      console.error('Server failed to start:', err);
+      process.exit(1);
+    });
+}

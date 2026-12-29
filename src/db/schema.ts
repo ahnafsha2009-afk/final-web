@@ -27,6 +27,14 @@ export type GateSessionStatus = 'active' | 'closed' | 'revoked';
 export type ParticipantStatus = 'pending' | 'verified' | 'checked_in' | 'cancelled';
 export type RegistrationStatus = 'pending' | 'verified' | 'rejected';
 export type CaStatus = 'submitted' | 'selected' | 'rejected';
+export type ReferralPointMode = 'max' | 'stack' | 'category_only';
+export type ReferralStatus = 'none' | 'pending' | 'awarded' | 'reversed';
+
+export interface ClubMemberSegmentEntry {
+  segmentTitle: string;
+  count: number;
+  points: number;
+}
 
 export interface CaCustomAnswerEntry {
   label: string;
@@ -138,6 +146,11 @@ export const naf9Registrations = pgTable('naf9_registrations', {
   rejectionReason: text('rejection_reason').notNull().default(''),
   ticketId: text('ticket_id'),
   ticketEmailSentAt: timestamp('ticket_email_sent_at', { withTimezone: true }),
+  caReferralCode: text('ca_referral_code').notNull().default(''),
+  clubMemberRef: text('club_member_ref').notNull().default(''),
+  referralStatus: text('referral_status').$type<ReferralStatus>().notNull().default('none'),
+  awardedPoints: integer('awarded_points').notNull().default(0),
+  pointsAwardedAt: timestamp('points_awarded_at', { withTimezone: true }),
   verifiedBy: text('verified_by'),
   verifiedAt: timestamp('verified_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -156,6 +169,8 @@ export const naf9Submissions = pgTable('naf9_submissions', {
   fileSize: integer('file_size').notNull().default(0),
   fileData: bytea('file_data'),
   driveUrl: text('drive_url').notNull().default(''),
+  driveFileId: text('drive_file_id').notNull().default(''),
+  directViewUrl: text('direct_view_url').notNull().default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -209,8 +224,15 @@ export const caRegistrations = pgTable('ca_registrations', {
     .default({}),
   photoData: bytea('photo_data'),
   photoMime: text('photo_mime').notNull().default(''),
+  photoFileId: text('photo_file_id').notNull().default(''),
+  photoUrl: text('photo_url').notNull().default(''),
+  photoDirectUrl: text('photo_direct_url').notNull().default(''),
+  photoFileName: text('photo_file_name').notNull().default(''),
+  photoFileSize: integer('photo_file_size').notNull().default(0),
   caCode: text('ca_code').unique(),
   status: text('status').$type<CaStatus>().notNull().default('submitted'),
+  referralCount: integer('referral_count').notNull().default(0),
+  totalPoints: integer('total_points').notNull().default(0),
   emailSentAt: timestamp('email_sent_at', { withTimezone: true }),
   caSelectionEmailSentAt: timestamp('ca_selection_email_sent_at', { withTimezone: true }),
   selectedBy: text('selected_by'),
@@ -286,6 +308,50 @@ export const gateCheckins = pgTable('gate_checkins', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
+export const referralPointsSettings = pgTable('referral_points_settings', {
+  id: integer('id').primaryKey(),
+  soloPoints: integer('solo_points').notNull().default(3),
+  paidEventPoints: integer('paid_event_points').notNull().default(10),
+  freeEventPoints: integer('free_event_points').notNull().default(0),
+  pointMode: text('point_mode').$type<ReferralPointMode>().notNull().default('max'),
+  caRefPlaceholder: text('ca_ref_placeholder').notNull().default('e.g. NDC-2027-XXXX (optional)'),
+  caRefComment: text('ca_ref_comment').notNull().default('Optional: Enter your Campus Ambassador referral code.'),
+  clubMemberPlaceholder: text('club_member_placeholder').notNull().default('Club member full name (optional)'),
+  clubMemberComment: text('club_member_comment')
+    .notNull()
+    .default('Optional: Referred by an NDOBAC club member? Write their full name.'),
+  updatedBy: text('updated_by').notNull().default(''),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
 
+export const clubMemberReferrals = pgTable('club_member_referrals', {
+  id: serial('id').primaryKey(),
+  normalizedName: text('normalized_name').notNull().unique(),
+  memberName: text('member_name').notNull(),
+  referralCount: integer('referral_count').notNull().default(0),
+  totalPoints: integer('total_points').notNull().default(0),
+  segments: jsonb('segments').$type<ClubMemberSegmentEntry[]>().notNull().default([]),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
 
-
+export const referralPointLedger = pgTable('referral_point_ledger', {
+  id: serial('id').primaryKey(),
+  registrationId: integer('registration_id')
+    .notNull()
+    .unique()
+    .references(() => naf9Registrations.id, { onDelete: 'cascade' }),
+  regId: text('reg_id').notNull(),
+  caRegistrationId: integer('ca_registration_id').references(() => caRegistrations.id, {
+    onDelete: 'set null',
+  }),
+  caReferralCode: text('ca_referral_code').notNull().default(''),
+  clubMemberNorm: text('club_member_norm').notNull().default(''),
+  clubMemberName: text('club_member_name').notNull().default(''),
+  segmentTitle: text('segment_title').notNull().default(''),
+  amount: integer('amount').notNull().default(0),
+  isSolo: boolean('is_solo').notNull().default(false),
+  pointsAwarded: integer('points_awarded').notNull().default(0),
+  pointModeUsed: text('point_mode_used').$type<ReferralPointMode>().notNull().default('max'),
+  awardedAt: timestamp('awarded_at', { withTimezone: true }).defaultNow().notNull(),
+});

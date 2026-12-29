@@ -6561,6 +6561,19 @@
               <div class="trx-feedback" id="n9-trx-fb"></div>
             </div>
             <div class="n9-sp-field" style="margin-bottom:2px"><label>Team Members (optional)</label><input name="team" placeholder="If pair or team"></div>
+            <div class="n9-sp-field" style="margin-bottom:2px">
+              <label>CA Referral Code (optional)</label>
+              <input name="caReferralCode" id="n9-ca-ref-inp" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="48"
+                placeholder="e.g. NDC-2027-XXXX (optional)"
+                style="font-family:ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase">
+              <div id="n9-ca-ref-hint" style="font-size:11px;color:#9a9aa2;margin-top:3px;line-height:1.35">Optional: Enter your Campus Ambassador referral code.</div>
+            </div>
+            <div class="n9-sp-field" style="margin-bottom:2px">
+              <label>Club Member Reference (optional)</label>
+              <input name="clubMemberRef" id="n9-club-ref-inp" type="text" autocomplete="off" maxlength="120"
+                placeholder="Club member full name (optional)">
+              <div id="n9-club-ref-hint" style="font-size:11px;color:#9a9aa2;margin-top:3px;line-height:1.35">Optional: Referred by an NDOBAC club member? Write their full name.</div>
+            </div>
           </div>
           <div class="n9-sp-paybox" id="n9-pay-info-box" hidden></div>
           <div id="n9-reg-err" class="n9-sp-err"></div>
@@ -6652,6 +6665,20 @@
       if (methods.some(m => m.name === prev)) methodSel.value = prev;
       syncPayMethodUI(false);
     }).catch(() => {});
+    // Load Admin-editable referral field placeholders & hints (hints only — no stats)
+    if (window.NDOBAC_AUTH && typeof window.NDOBAC_AUTH.getPublicReferralFieldHints === 'function') {
+      window.NDOBAC_AUTH.getPublicReferralFieldHints().then(hints => {
+        if (!hints || !document.body.contains(document.getElementById('n9-reg-form'))) return;
+        const caInp = document.getElementById('n9-ca-ref-inp');
+        const caHint = document.getElementById('n9-ca-ref-hint');
+        const cmInp = document.getElementById('n9-club-ref-inp');
+        const cmHint = document.getElementById('n9-club-ref-hint');
+        if (caInp && typeof hints.caRefPlaceholder === 'string') caInp.placeholder = hints.caRefPlaceholder;
+        if (caHint && typeof hints.caRefComment === 'string') caHint.textContent = hints.caRefComment;
+        if (cmInp && typeof hints.clubMemberPlaceholder === 'string') cmInp.placeholder = hints.clubMemberPlaceholder;
+        if (cmHint && typeof hints.clubMemberComment === 'string') cmHint.textContent = hints.clubMemberComment;
+      }).catch(() => {});
+    }
     document.getElementById('n9-reg-form').addEventListener('submit', async e => {
       e.preventDefault();
       const form = e.target;
@@ -6700,7 +6727,9 @@
           method: method.name,
           senderNumber: senderVal,
           trxId: trxInp.value.trim(),
-          team: String(fd.get('team') || '').trim()
+          team: String(fd.get('team') || '').trim(),
+          caReferralCode: String(fd.get('caReferralCode') || '').trim().toUpperCase(),
+          clubMemberRef: String(fd.get('clubMemberRef') || '').trim()
         });
         showToast('Submitted! Ref ' + res.regId + ' (Pending verification)');
         openN9MyRegsModal();
@@ -6862,27 +6891,47 @@
                 <div class="n9-lensation-box">
                   <div class="n9-lensation-head">
                     <strong style="font-size:11px;letter-spacing:.1em;color:#6ee7b7;text-transform:uppercase">Verified! Submit Your Entry (Lensation Only)</strong>
-                    <div style="display:flex;gap:8px">
-                      <button type="button" class="n9-gold-btn inline" style="padding:6px 12px;font-size:11.5px" data-ls-up="${r.id}">Upload (&le;5 MB)</button>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      <button type="button" class="n9-gold-btn inline" style="padding:6px 12px;font-size:11.5px" data-ls-up="${r.id}">Upload Original</button>
                       <button type="button" class="n9-portal-pillbtn" style="padding:6px 12px;font-size:11.5px" data-ls-drive-tog="${r.id}">Drive Link</button>
                     </div>
                   </div>
+                  <div id="ls-prog-${r.id}" hidden style="margin-top:8px;padding:9px 11px;border-radius:8px;background:rgba(16,185,129,.12);border:1px solid rgba(110,231,183,.3)">
+                    <div id="ls-prog-txt-${r.id}" style="font-size:11.5px;color:#d1fae5;margin-bottom:5px">Preparing upload…</div>
+                    <div style="height:6px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden">
+                      <div id="ls-prog-bar-${r.id}" style="height:100%;width:0%;background:#34d399;transition:width .2s ease"></div>
+                    </div>
+                  </div>
                   <div id="ls-drive-form-${r.id}" hidden class="n9-drive-form">
+                    <div id="ls-drive-hint-${r.id}" style="font-size:11px;color:#fde68a;margin-bottom:6px;display:none"></div>
                     <input type="url" id="ls-drive-inp-${r.id}" placeholder="https://drive.google.com/...">
                     <button type="button" class="n9-gold-btn inline" style="padding:7px 14px;font-size:12px" data-ls-drive-save="${r.id}">Save</button>
                   </div>
                   ${r.submissions && r.submissions.length
-                    ? r.submissions.map(s => `
+                    ? r.submissions.map(s => {
+                        const safeOpenUrl = /^https:\/\//i.test(String(s.driveUrl || '')) ? String(s.driveUrl) : '';
+                        const safeDlUrl = s.driveFileId && /^[A-Za-z0-9_-]{8,160}$/.test(String(s.driveFileId))
+                          ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(String(s.driveFileId))}`
+                          : '';
+                        const metaParts = [];
+                        if (s.fileSize > 0) metaParts.push(formatBytes(s.fileSize));
+                        if (s.mimeType && s.mimeType !== 'text/uri-list') metaParts.push(s.mimeType);
+                        return `
                       <div class="n9-sub-row">
-                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.kind === 'drive_link' ? 'Drive: ' + esc(s.driveUrl) : esc(s.fileName) + ' (' + formatBytes(s.fileSize) + ')'}</span>
-                        <div style="display:flex;gap:6px;flex-shrink:0">
-                          ${s.kind === 'drive_link'
-                            ? (String(s.driveUrl || '').startsWith('https://') ? `<a href="${esc(s.driveUrl)}" target="_blank" rel="noopener noreferrer" class="n9-portal-pillbtn" style="padding:4px 8px;font-size:10.5px;text-decoration:none">Open</a>` : '')
-                            : `<button type="button" class="n9-portal-pillbtn" style="padding:4px 8px;font-size:10.5px" data-ls-dl="${s.id}" data-ls-fn="${esc(s.fileName)}">Download</button>`}
+                        <div style="overflow:hidden;min-width:0">
+                          <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">${esc(s.fileName || (s.kind === 'drive_link' ? 'Google Drive Entry' : 'Submission'))}</div>
+                          ${metaParts.length ? `<div style="font-size:10.5px;color:#cbb6bc">${esc(metaParts.join(' · '))}</div>` : ''}
+                        </div>
+                        <div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap">
+                          ${safeOpenUrl
+                            ? `<a href="${esc(safeOpenUrl)}" target="_blank" rel="noopener noreferrer" class="n9-portal-pillbtn" style="padding:4px 8px;font-size:10.5px;text-decoration:none">Open</a>`
+                            : (s.kind === 'file' ? `<button type="button" class="n9-portal-pillbtn" style="padding:4px 8px;font-size:10.5px" data-ls-dl="${s.id}" data-ls-fn="${esc(s.fileName)}">Download</button>` : '')}
+                          ${safeDlUrl ? `<a href="${esc(safeDlUrl)}" target="_blank" rel="noopener noreferrer" class="n9-portal-pillbtn" style="padding:4px 8px;font-size:10.5px;text-decoration:none">Download</a>` : ''}
                           <button type="button" class="n9-portal-pillbtn" style="padding:4px 8px;font-size:10.5px;border-color:rgba(248,113,113,.45);color:#fca5a5" data-ls-del="${s.id}">Delete</button>
                         </div>
-                      </div>`).join('')
-                    : `<div class="n9-lensation-drop" data-ls-up="${r.id}">Tap to choose your photo / PDF / file (max 5 MB)</div>`}
+                      </div>`;
+                      }).join('')
+                    : `<div class="n9-lensation-drop" data-ls-up="${r.id}">Tap to choose your original photo / PDF / file (full resolution supported)</div>`}
                 </div>` : ''}
             </div>`; }).join('')
           : `<div style="padding:22px;text-align:center;border-radius:12px;border:1px dashed rgba(244,199,106,.28);color:#cbb6bc;font-size:13px">You haven't joined any 9th NAF segments yet. Click <strong>+ Join another segment</strong> above to register!</div>`}
@@ -6948,13 +6997,36 @@
         inp.addEventListener('change', async () => {
           const f = inp.files && inp.files[0];
           if (!f) return;
+          if (f.size <= 0) {
+            showToast('Selected file is empty. Please choose another file.');
+            return;
+          }
+          const progWrap = document.getElementById(`ls-prog-${regId}`);
+          const progTxt = document.getElementById(`ls-prog-txt-${regId}`);
+          const progBar = document.getElementById(`ls-prog-bar-${regId}`);
+          const driveForm = document.getElementById(`ls-drive-form-${regId}`);
+          const driveHint = document.getElementById(`ls-drive-hint-${regId}`);
+          if (progWrap) progWrap.hidden = false;
+          if (progTxt) progTxt.textContent = `Uploading ${f.name} (${formatBytes(f.size)}) directly to Google Drive…`;
+          if (progBar) progBar.style.width = '5%';
+          if (driveHint) driveHint.style.display = 'none';
           try {
-            showToast('Uploading to database…');
-            await window.NDOBAC_AUTH.uploadLensationFile(regId, f);
-            showToast('Lensation entry uploaded!');
+            await window.NDOBAC_AUTH.uploadLensationFile(regId, f, (pct, msg) => {
+              if (progBar) progBar.style.width = `${Math.max(5, Math.min(100, Number(pct) || 0))}%`;
+              if (progTxt && msg) progTxt.textContent = `${msg} (${Math.round(pct || 0)}%)`;
+            });
+            showToast('Original Lensation entry uploaded to Google Drive!');
             openN9MyRegsModal();
           } catch (err) {
-            showToast(err instanceof Error ? err.message : 'Upload failed');
+            if (progWrap) progWrap.hidden = true;
+            const errMsg = err instanceof Error ? err.message : 'Direct upload failed.';
+            showToast(errMsg);
+            // Offer optional fallback Drive URL input on error so participants are never stuck
+            if (driveForm) driveForm.hidden = false;
+            if (driveHint) {
+              driveHint.style.display = 'block';
+              driveHint.textContent = `Direct upload failed (${errMsg}). You can paste a Google Drive link (Anyone with link can view) below instead.`;
+            }
           }
         });
         inp.click();
@@ -7225,7 +7297,7 @@
       className: { label: 'Class', placeholder: 'e.g. Class 11 / Class 12', required: true, enabled: true },
       rollNo: { label: 'Roll No', placeholder: 'e.g. 123456', required: false, enabled: true },
       phone: { label: 'Phone Number', placeholder: '01712345678', required: false, enabled: true },
-      photo: { label: 'Applicant Photo (JPG, PNG, WebP, or HEIC \u2014 auto-optimized)', placeholder: '', required: true, enabled: true }
+      photo: { label: 'Applicant Photo (Original high-res JPG, PNG, WebP, or HEIC)', placeholder: '', required: true, enabled: true }
     };
 
     const defaultPhotoWarning = 'Important Photo Requirement: Your face must be clearly visible. Please use a clean, clear background\u2014photos where your face is hidden, blurred, or unrecognizable will not be accepted.';
@@ -7281,6 +7353,9 @@
                 ${ca.rollNo ? `<div><strong style="color:#1f1117">Roll No:</strong> ${esc(ca.rollNo)}</div>` : ''}
                 ${ca.phone ? `<div><strong style="color:#1f1117">Phone:</strong> ${esc(ca.phone)}</div>` : ''}
                 <div><strong style="color:#1f1117">Verified Email:</strong> ${esc(ca.ownerEmail)}</div>
+                ${ca.photoUrl && /^https:\/\//i.test(ca.photoUrl)
+                  ? `<div style="font-size:11.5px"><a href="${esc(ca.photoUrl)}" target="_blank" rel="noopener noreferrer" style="color:#8c1339;font-weight:700;text-decoration:underline">Open Original Photo${ca.photoFileSize ? ' (' + formatBytesCompact(ca.photoFileSize) + ')' : ''} &rarr;</a></div>`
+                  : ''}
               </div>
             </div>
             ${answerEntries.length ? `
@@ -7306,10 +7381,20 @@
                   <div class="n9-sp-field" style="margin-bottom:2px"><label>${esc(formCfg.className.label)} *</label><input name="className" required value="${esc(ca.className)}"></div>
                   <div class="n9-sp-field" style="margin-bottom:2px"><label>${esc(formCfg.rollNo.label)}</label><input name="rollNo" value="${esc(ca.rollNo || '')}"></div>
                   <div class="n9-sp-field full" style="margin-bottom:2px">
-                    <label>Replace Photo (optional, auto-optimized)</label>
+                    <label>Replace Photo (optional, original high-resolution)</label>
                     ${renderPhotoWarningBanner()}
                     <input id="n9-ca-edit-photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*">
                     <div id="n9-ca-edit-photo-meta" style="margin-top:6px;font-size:11.5px;color:#5a454d" hidden></div>
+                    <div id="n9-ca-edit-prog" hidden style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#fdf2f8;border:1px solid #f9a8d4">
+                      <div id="n9-ca-edit-prog-txt" style="font-size:11.5px;color:#831843;margin-bottom:4px">Uploading photo…</div>
+                      <div style="height:6px;border-radius:99px;background:#fce7f3;overflow:hidden">
+                        <div id="n9-ca-edit-prog-bar" style="height:100%;width:0%;background:#8c1339;transition:width .2s ease"></div>
+                      </div>
+                    </div>
+                    <div id="n9-ca-edit-drive-wrap" hidden style="margin-top:8px;padding:9px 11px;border-radius:8px;background:#fffbeb;border:1px solid #fcd34d">
+                      <div style="font-size:11.5px;color:#92400e;font-weight:600;margin-bottom:5px">Fallback: paste a Google Drive photo link (Anyone with link can view)</div>
+                      <input type="url" id="n9-ca-edit-drive-inp" placeholder="https://drive.google.com/file/d/..." style="width:100%">
+                    </div>
                     <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;font-size:11.5px;color:#4a353d;text-transform:none;letter-spacing:0;cursor:pointer">
                       <input type="checkbox" id="n9-ca-edit-photo-ack" style="width:auto;margin-top:2px;accent-color:#8c1339">
                       <span>If replacing my photo, I confirm my face is clearly visible against a clean, clear background.</span>
@@ -7325,19 +7410,31 @@
           </div>`;
 
         if (ca.hasPhoto) {
-          window.NDOBAC_AUTH.fetchMyCaPhotoUrl().then(url => {
-            const slot = document.getElementById('n9-ca-photo-slot');
-            if (!slot) {
-              if (url) URL.revokeObjectURL(url);
-              return;
-            }
-            if (url) {
-              activeCaPhotoObjectUrl = url;
-              slot.innerHTML = `<img src="${url}" alt="Applicant photo" style="width:100%;height:100%;object-fit:cover">`;
-            } else {
-              slot.textContent = 'No photo';
-            }
-          }).catch(() => {});
+          const slot = document.getElementById('n9-ca-photo-slot');
+          const drivePreviewUrl = ca.photoDirectUrl && /^https:\/\//i.test(ca.photoDirectUrl)
+            ? ca.photoDirectUrl
+            : (ca.photoUrl && /^https:\/\//i.test(ca.photoUrl) ? ca.photoUrl : '');
+          if (drivePreviewUrl && slot) {
+            slot.innerHTML = `<img src="${esc(drivePreviewUrl)}" alt="Applicant photo" style="width:100%;height:100%;object-fit:cover" referrerpolicy="no-referrer">`;
+            slot.querySelector('img')?.addEventListener('error', () => {
+              const safeOpen = ca.photoUrl && /^https:\/\//i.test(ca.photoUrl) ? ca.photoUrl : drivePreviewUrl;
+              slot.innerHTML = `<a href="${esc(safeOpen)}" target="_blank" rel="noopener noreferrer" style="font-size:10.5px;color:#8c1339;text-align:center;padding:6px;font-weight:700">Open Photo</a>`;
+            });
+          } else {
+            window.NDOBAC_AUTH.fetchMyCaPhotoUrl().then(url => {
+              const curSlot = document.getElementById('n9-ca-photo-slot');
+              if (!curSlot) {
+                if (url) URL.revokeObjectURL(url);
+                return;
+              }
+              if (url) {
+                activeCaPhotoObjectUrl = url;
+                curSlot.innerHTML = `<img src="${url}" alt="Applicant photo" style="width:100%;height:100%;object-fit:cover">`;
+              } else {
+                curSlot.textContent = 'No photo';
+              }
+            }).catch(() => {});
+          }
         }
 
         document.getElementById('n9-ca-copy')?.addEventListener('click', async () => {
@@ -7377,32 +7474,79 @@
           const chosenFile = photoInp && photoInp.files && photoInp.files[0];
           const editAck = document.getElementById('n9-ca-edit-photo-ack');
           const editMeta = document.getElementById('n9-ca-edit-photo-meta');
-          if (chosenFile) {
+          const editProg = document.getElementById('n9-ca-edit-prog');
+          const editProgTxt = document.getElementById('n9-ca-edit-prog-txt');
+          const editProgBar = document.getElementById('n9-ca-edit-prog-bar');
+          const editDriveWrap = document.getElementById('n9-ca-edit-drive-wrap');
+          const editDriveInp = document.getElementById('n9-ca-edit-drive-inp');
+          const fallbackDriveUrl = editDriveInp ? String(editDriveInp.value || '').trim() : '';
+
+          if (chosenFile || fallbackDriveUrl) {
             if (editAck && !editAck.checked) {
               if (errEl) errEl.textContent = 'Please confirm the photo requirement checkbox before saving your new photo.';
               return;
             }
+          }
+
+          if (fallbackDriveUrl) {
+            if (!/^https:\/\//i.test(fallbackDriveUrl)) {
+              if (errEl) errEl.textContent = 'Fallback Google Drive photo link must start with https://';
+              return;
+            }
+            photoPayload = {
+              photoUrl: fallbackDriveUrl,
+              photoDirectUrl: fallbackDriveUrl,
+              photoFileName: `${fullName} - ${ca.institutionName} - CA`,
+              photoMime: 'text/uri-list',
+              photoFileSize: 0,
+            };
+          } else if (chosenFile) {
+            if (chosenFile.size <= 0) {
+              if (errEl) errEl.textContent = 'Selected photo file is empty. Please choose a valid image.';
+              return;
+            }
             if (saveBtn) {
               saveBtn.disabled = true;
-              saveBtn.textContent = 'Optimizing photo…';
+              saveBtn.textContent = 'Uploading photo…';
             }
-            if (editMeta) {
-              editMeta.hidden = false;
-              editMeta.textContent = 'Optimizing photo...';
-            }
+            if (editProg) editProg.hidden = false;
+            if (editProgBar) editProgBar.style.width = '5%';
+            if (editProgTxt) editProgTxt.textContent = `Uploading ${chosenFile.name} (${formatBytesCompact(chosenFile.size)})…`;
             try {
-              const parsed = await readCaImageFile(chosenFile);
-              photoPayload = { photoBase64: parsed.dataUrl, photoMime: parsed.mime };
+              const uploaded = await window.NDOBAC_AUTH.uploadDirectToGas(
+                {
+                  type: 'ca',
+                  file: chosenFile,
+                  name: fullName,
+                  institution: ca.institutionName,
+                },
+                (pct, msg) => {
+                  if (editProgBar) editProgBar.style.width = `${Math.max(5, Math.min(100, Number(pct) || 0))}%`;
+                  if (editProgTxt && msg) editProgTxt.textContent = `${msg} (${Math.round(pct || 0)}%)`;
+                },
+              );
+              photoPayload = {
+                photoFileId: uploaded.fileId,
+                photoUrl: uploaded.fileUrl,
+                photoDirectUrl: uploaded.directViewUrl,
+                photoFileName: uploaded.fileName,
+                photoFileSize: uploaded.fileSize,
+                photoMime: uploaded.mimeType,
+              };
               if (editMeta) {
-                editMeta.textContent = `Optimized: ${formatBytesCompact(parsed.originalSize)} \u2192 ${formatBytesCompact(parsed.finalSize)}`;
+                editMeta.hidden = false;
+                editMeta.textContent = `Uploaded original: ${uploaded.fileName} (${formatBytesCompact(uploaded.fileSize)})`;
               }
             } catch (imgErr) {
               if (saveBtn) {
                 saveBtn.disabled = false;
                 saveBtn.textContent = 'Save Changes';
               }
-              if (editMeta) editMeta.hidden = true;
-              if (errEl) errEl.textContent = imgErr instanceof Error ? imgErr.message : 'Invalid photo.';
+              if (editProg) editProg.hidden = true;
+              if (editDriveWrap) editDriveWrap.hidden = false;
+              if (errEl) {
+                errEl.textContent = (imgErr instanceof Error ? imgErr.message : 'Photo upload failed.') + ' You can paste a Google Drive photo link below and save.';
+              }
               return;
             }
           }
@@ -7460,6 +7604,16 @@
                 <img id="n9-ca-photo-prev" src="" alt="Preview" style="width:60px;height:60px;object-fit:cover;border-radius:8px;border:1px solid #d7c3ca" hidden>
                 <span id="n9-ca-photo-meta" style="font-size:11.5px;color:#5a454d"></span>
               </div>
+              <div id="n9-ca-prog-wrap" hidden style="margin-top:8px;padding:9px 11px;border-radius:8px;background:#fdf2f8;border:1px solid #f9a8d4">
+                <div id="n9-ca-prog-txt" style="font-size:11.5px;color:#831843;margin-bottom:5px">Preparing direct upload…</div>
+                <div style="height:6px;border-radius:99px;background:#fce7f3;overflow:hidden">
+                  <div id="n9-ca-prog-bar" style="height:100%;width:0%;background:#8c1339;transition:width .2s ease"></div>
+                </div>
+              </div>
+              <div id="n9-ca-drive-fallback-wrap" hidden style="margin-top:8px;padding:9px 11px;border-radius:8px;background:#fffbeb;border:1px solid #fcd34d">
+                <div style="font-size:11.5px;color:#92400e;font-weight:600;margin-bottom:5px">Fallback: upload your photo to Google Drive (Anyone with link can view) and paste the link below:</div>
+                <input type="url" id="n9-ca-drive-fallback-inp" placeholder="https://drive.google.com/file/d/..." style="width:100%">
+              </div>
               <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;font-size:12px;color:#991b1b;font-weight:600;text-transform:none;letter-spacing:0;cursor:pointer">
                 <input type="checkbox" id="n9-ca-photo-ack" style="width:auto;margin-top:2px;accent-color:#b91c1c" required>
                 <span>I confirm my face is clearly visible with a clean, clear background.</span>
@@ -7480,54 +7634,56 @@
         });
       });
 
-      let selectedPhoto = null;
-      let photoOptimizing = false;
-      document.getElementById('n9-ca-photo-inp')?.addEventListener('change', async e => {
+      let selectedPhotoFile = null;
+      let localPreviewUrl = null;
+      const clearLocalPreview = () => {
+        if (localPreviewUrl) {
+          try { URL.revokeObjectURL(localPreviewUrl); } catch (_) {}
+          localPreviewUrl = null;
+        }
+      };
+
+      document.getElementById('n9-ca-photo-inp')?.addEventListener('change', e => {
         const errEl = document.getElementById('n9-ca-err');
-        const subBtn = document.getElementById('n9-ca-sub');
         const prevWrap = document.getElementById('n9-ca-photo-prev-wrap');
         const prevImg = document.getElementById('n9-ca-photo-prev');
         const prevMeta = document.getElementById('n9-ca-photo-meta');
         if (errEl) errEl.textContent = '';
+        clearLocalPreview();
         const f = e.target.files && e.target.files[0];
         if (!f) {
-          selectedPhoto = null;
-          photoOptimizing = false;
+          selectedPhotoFile = null;
           if (prevImg) prevImg.hidden = true;
           if (prevWrap) prevWrap.hidden = true;
-          if (subBtn) { subBtn.disabled = false; subBtn.textContent = 'Submit CA Application \u2192'; }
           return;
         }
-        photoOptimizing = true;
-        selectedPhoto = null;
-        if (prevImg) prevImg.hidden = true;
-        if (prevMeta) prevMeta.textContent = 'Optimizing photo...';
-        if (prevWrap) prevWrap.hidden = false;
-        if (subBtn) { subBtn.disabled = true; subBtn.textContent = 'Optimizing photo...'; }
-        try {
-          const optimized = await readCaImageFile(f);
-          selectedPhoto = optimized;
-          if (prevImg) {
-            prevImg.src = optimized.dataUrl;
-            prevImg.hidden = false;
-          }
-          if (prevMeta) {
-            prevMeta.textContent = `${f.name} (${formatBytesCompact(optimized.originalSize)} \u2192 ${formatBytesCompact(optimized.finalSize)})`;
-          }
-          if (prevWrap) prevWrap.hidden = false;
-        } catch (imgErr) {
-          selectedPhoto = null;
+        if (f.size <= 0) {
+          selectedPhotoFile = null;
           e.target.value = '';
           if (prevImg) prevImg.hidden = true;
           if (prevWrap) prevWrap.hidden = true;
-          if (errEl) errEl.textContent = imgErr instanceof Error ? imgErr.message : 'Invalid photo.';
-        } finally {
-          photoOptimizing = false;
-          if (subBtn) { subBtn.disabled = false; subBtn.textContent = 'Submit CA Application \u2192'; }
+          if (errEl) errEl.textContent = 'Selected file is empty. Please choose a valid photo.';
+          return;
         }
+        selectedPhotoFile = f;
+        if (prevMeta) {
+          prevMeta.textContent = `${f.name} (${formatBytesCompact(f.size)} · original quality preserved)`;
+        }
+        if (prevImg) {
+          const rawType = String(f.type || '').toLowerCase();
+          if (rawType.startsWith('image/') && !rawType.includes('heic') && !rawType.includes('heif')) {
+            localPreviewUrl = URL.createObjectURL(f);
+            prevImg.src = localPreviewUrl;
+            prevImg.hidden = false;
+          } else {
+            prevImg.hidden = true;
+          }
+        }
+        if (prevWrap) prevWrap.hidden = false;
       });
 
       document.getElementById('n9-ca-cancel')?.addEventListener('click', () => {
+        clearLocalPreview();
         revokeCaPhotoObjectUrl();
         closeN9Modal();
       });
@@ -7541,6 +7697,12 @@
         const phone = String(fd.get('phone') || '').trim();
         const errEl = document.getElementById('n9-ca-err');
         const subBtn = document.getElementById('n9-ca-sub');
+        const progWrap = document.getElementById('n9-ca-prog-wrap');
+        const progTxt = document.getElementById('n9-ca-prog-txt');
+        const progBar = document.getElementById('n9-ca-prog-bar');
+        const fallbackWrap = document.getElementById('n9-ca-drive-fallback-wrap');
+        const fallbackInp = document.getElementById('n9-ca-drive-fallback-inp');
+        const fallbackDriveUrl = fallbackInp ? String(fallbackInp.value || '').trim() : '';
         if (errEl) errEl.textContent = '';
 
         if (!fullName || !institutionName || !className) {
@@ -7568,12 +7730,8 @@
             customAnswersPayload[q.id] = val;
           }
         }
-        if (photoOptimizing) {
-          if (errEl) errEl.textContent = 'Optimizing photo... Please wait a moment and submit again.';
-          return;
-        }
-        if (!selectedPhoto) {
-          if (errEl) errEl.textContent = 'Please upload your photo (any size — it will be optimized automatically).';
+        if (!selectedPhotoFile && !fallbackDriveUrl) {
+          if (errEl) errEl.textContent = 'Please select your original photo (full resolution supported).';
           return;
         }
         const photoAck = document.getElementById('n9-ca-photo-ack');
@@ -7581,6 +7739,64 @@
           if (errEl) errEl.textContent = 'Please confirm the photo requirement checkbox before submitting.';
           photoAck.focus();
           return;
+        }
+
+        let photoMetaPayload;
+        if (fallbackDriveUrl) {
+          if (!/^https:\/\//i.test(fallbackDriveUrl)) {
+            if (errEl) errEl.textContent = 'Fallback Google Drive photo link must start with https://';
+            return;
+          }
+          photoMetaPayload = {
+            photoUrl: fallbackDriveUrl,
+            photoDirectUrl: fallbackDriveUrl,
+            photoFileName: `${fullName} - ${institutionName} - CA`,
+            photoMime: 'text/uri-list',
+            photoFileSize: 0,
+          };
+        } else {
+          if (subBtn) {
+            subBtn.disabled = true;
+            subBtn.textContent = 'Uploading photo…';
+          }
+          if (progWrap) progWrap.hidden = false;
+          if (progBar) progBar.style.width = '5%';
+          if (progTxt) progTxt.textContent = `Uploading ${selectedPhotoFile.name} (${formatBytesCompact(selectedPhotoFile.size)}) directly to Google Drive…`;
+          try {
+            const uploaded = await window.NDOBAC_AUTH.uploadDirectToGas(
+              {
+                type: 'ca',
+                file: selectedPhotoFile,
+                name: fullName,
+                institution: institutionName,
+              },
+              (pct, msg) => {
+                if (progBar) progBar.style.width = `${Math.max(5, Math.min(100, Number(pct) || 0))}%`;
+                if (progTxt && msg) progTxt.textContent = `${msg} (${Math.round(pct || 0)}%)`;
+              },
+            );
+            photoMetaPayload = {
+              photoFileId: uploaded.fileId,
+              photoUrl: uploaded.fileUrl,
+              photoDirectUrl: uploaded.directViewUrl,
+              photoFileName: uploaded.fileName,
+              photoFileSize: uploaded.fileSize,
+              photoMime: uploaded.mimeType,
+            };
+          } catch (uploadErr) {
+            if (subBtn) {
+              subBtn.disabled = false;
+              subBtn.textContent = 'Submit CA Application \u2192';
+            }
+            if (progWrap) progWrap.hidden = true;
+            if (fallbackWrap) fallbackWrap.hidden = false;
+            if (errEl) {
+              errEl.textContent =
+                (uploadErr instanceof Error ? uploadErr.message : 'Direct photo upload failed.') +
+                ' You can paste a Google Drive photo link below and submit.';
+            }
+            return;
+          }
         }
 
         if (subBtn) {
@@ -7595,9 +7811,9 @@
             rollNo,
             phone,
             customAnswers: customAnswersPayload,
-            photoBase64: selectedPhoto.dataUrl,
-            photoMime: selectedPhoto.mime
+            ...photoMetaPayload
           });
+          clearLocalPreview();
           showToast('Campus Ambassador application submitted!');
           await renderCaCard(created);
         } catch (err) {
@@ -7606,6 +7822,7 @@
             subBtn.textContent = 'Submit CA Application \u2192';
           }
           if (err && typeof err === 'object' && 'ca' in err && err.ca) {
+            clearLocalPreview();
             await renderCaCard(err.ca);
             showToast(err instanceof Error ? err.message : 'Already submitted');
             return;
@@ -9562,9 +9779,14 @@
         <div class="cms-card-head">
           <h4>Campus Ambassador (CA) Applications &amp; Selection</h4>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="cms-btn" id="ref-cfg-toggle">Referral Point Rules</button>
+            <button type="button" class="cms-btn" id="ca-recalc-pts" style="border-color:rgba(244,199,106,.45);color:#fde68a">Recalculate Points</button>
             <button type="button" class="cms-btn" id="ca-cfg-toggle">CA Email &amp; Form Settings</button>
             <button type="button" class="cms-btn" id="ca-admin-refresh">Refresh</button>
           </div>
+        </div>
+        <div id="ref-cfg-wrap" hidden style="margin-bottom:14px;padding:12px;border-radius:10px;background:rgba(0,0,0,.3);border:1px solid rgba(244,199,106,.22)">
+          <div id="ref-cfg-root" style="font-size:12.5px;color:#a1a1aa">Loading referral settings…</div>
         </div>
         <div id="ca-cfg-wrap" hidden style="margin-bottom:14px;padding:12px;border-radius:10px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.1)">
           <div id="ca-cfg-root" style="font-size:12.5px;color:#a1a1aa">Loading CA settings…</div>
@@ -9573,6 +9795,13 @@
         <div id="ca-admin-answers-box"></div>
         <div id="ca-admin-photo-preview"></div>
         <div id="ca-admin-root" style="overflow-x:auto"><p style="color:#a1a1aa;font-size:12.5px;margin:0">Loading CA applications…</p></div>
+      </div>
+      <div class="cms-card" style="margin-top:16px">
+        <div class="cms-card-head">
+          <h4>Club Member Referrals <span style="font-size:11px;font-weight:500;color:#9a9aa2">(Admin Only)</span></h4>
+          <button type="button" class="cms-btn" id="club-ref-refresh">Refresh</button>
+        </div>
+        <div id="club-ref-admin-root" style="overflow-x:auto"><p style="color:#a1a1aa;font-size:12.5px;margin:0">Loading club member referrals…</p></div>
       </div>`;
 
     const pmFormWrap = document.getElementById('pm-form-wrap');
@@ -9798,10 +10027,26 @@
                       <td style="white-space:nowrap;color:#a1a1aa;font-size:11px">${esc(new Date(r.createdAt).toLocaleString())}</td>
                       <td>
                         <span class="n9-st-badge ${esc(r.status)}">${esc(r.status)}</span>
+                        ${(r.caReferralCode || r.clubMemberRef) ? `<div style="font-size:10.5px;color:#fde68a;margin-top:4px;line-height:1.35">${r.caReferralCode ? `CA: <span style="font-family:ui-monospace,monospace">${esc(r.caReferralCode)}</span>` : ''}${r.caReferralCode && r.clubMemberRef ? ' · ' : ''}${r.clubMemberRef ? `Ref: ${esc(r.clubMemberRef)}` : ''}${r.referralStatus === 'awarded' ? ` (+${Number(r.awardedPoints) || 0} pts)` : ''}</div>` : ''}
                         ${r.status === 'rejected' && r.rejectionReason ? `<div style="font-size:10.5px;color:#fca5a5;max-width:190px;margin-top:4px">${esc(r.rejectionReason)}</div>` : ''}
-                        ${r.submissions && r.submissions.length ? `<div style="margin-top:6px;display:grid;gap:4px">${r.submissions.map(s => s.kind === 'drive_link'
-                          ? (String(s.driveUrl || '').startsWith('https://') ? `<a href="${esc(s.driveUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:10.5px;color:#86efac">Drive Entry &rarr;</a>` : '')
-                          : `<button type="button" class="cms-btn" style="padding:2px 6px;font-size:10px" data-pay-dl="${s.id}" data-pay-fn="${esc(s.fileName)}">DL: ${esc(s.fileName.slice(0, 18))}</button>`).join('')}</div>` : ''}
+                        ${r.submissions && r.submissions.length ? `<div style="margin-top:6px;display:grid;gap:5px;max-width:240px">${r.submissions.map(s => {
+                          const safeOpen = /^https:\/\//i.test(String(s.driveUrl || '')) ? String(s.driveUrl) : '';
+                          const safeDl = s.driveFileId && /^[A-Za-z0-9_-]{8,160}$/.test(String(s.driveFileId))
+                            ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(String(s.driveFileId))}`
+                            : '';
+                          const meta = [];
+                          if (s.fileSize > 0) meta.push(formatBytes(s.fileSize));
+                          if (s.mimeType && s.mimeType !== 'text/uri-list') meta.push(s.mimeType);
+                          return `<div style="padding:5px 7px;border-radius:6px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);font-size:10.5px">
+                            <div style="color:#f4f4f5;font-weight:600;word-break:break-word">${esc(s.fileName || 'Entry')}</div>
+                            ${meta.length ? `<div style="color:#a1a1aa;font-size:10px;margin:2px 0">${esc(meta.join(' · '))}</div>` : ''}
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px">
+                              ${safeOpen ? `<a href="${esc(safeOpen)}" target="_blank" rel="noopener noreferrer" style="color:#86efac;text-decoration:underline">Open Drive &rarr;</a>` : ''}
+                              ${safeDl ? `<a href="${esc(safeDl)}" target="_blank" rel="noopener noreferrer" style="color:#fde68a;text-decoration:underline">Download Original</a>` : ''}
+                              ${!safeOpen && s.kind === 'file' ? `<button type="button" class="cms-btn" style="padding:2px 6px;font-size:10px" data-pay-dl="${s.id}" data-pay-fn="${esc(s.fileName)}">DL: ${esc(s.fileName.slice(0, 18))}</button>` : ''}
+                            </div>
+                          </div>`;
+                        }).join('')}</div>` : ''}
                       </td>
                       <td>
                         <div style="display:flex;gap:5px;flex-wrap:wrap">
@@ -9841,8 +10086,9 @@
                 : res.emailError
                   ? ` · Email error: ${res.emailError}`
                   : '';
-          showToast('Verified! Ticket ' + (res.ticketId || '') + note);
-          await load();
+          const refNote = res.referralAwarded ? ` · +${Number(res.referralPoints) || 0} ref pts` : '';
+          showToast('Verified! Ticket ' + (res.ticketId || '') + refNote + note);
+          await Promise.all([load(), loadCaAdmin(), loadClubMemberReferralsAdmin()]);
         } catch (err) {
           btn.disabled = false;
           showToast(err instanceof Error ? err.message : 'Verify failed');
@@ -9886,7 +10132,7 @@
           try {
             await window.NDOBAC_AUTH.rejectPayment(id, reason);
             showToast('Payment rejected');
-            await load();
+            await Promise.all([load(), loadCaAdmin(), loadClubMemberReferralsAdmin()]);
           } catch (err) {
             showToast(err instanceof Error ? err.message : 'Reject failed');
           }
@@ -9903,7 +10149,7 @@
         try {
           await window.NDOBAC_AUTH.deletePayment(+btn.dataset.payDel);
           showToast('Registration deleted');
-          await load();
+          await Promise.all([load(), loadCaAdmin(), loadClubMemberReferralsAdmin()]);
         } catch (err) {
           showToast(err instanceof Error ? err.message : 'Delete failed');
         }
@@ -10171,6 +10417,107 @@
       if (!wrap.hidden) void loadCaSettingsEditor();
     });
 
+    const loadReferralSettingsEditor = async () => {
+      const root = document.getElementById('ref-cfg-root');
+      if (!root) return;
+      root.innerHTML = '<p style="margin:0;color:#a1a1aa">Loading referral settings…</p>';
+      try {
+        const s = await window.NDOBAC_AUTH.getReferralSettingsAdmin();
+        root.innerHTML = `
+          <div style="font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#fde68a;margin-bottom:10px">Private Admin-Only Referral Point Rules &amp; Form Hints</div>
+          <div class="cms-grid">
+            <div class="cms-field"><label>Solo Entry Points</label><input type="number" id="ref-solo-pts" min="0" max="1000" value="${Number(s.soloPoints ?? 3)}"></div>
+            <div class="cms-field"><label>Paid Event Points</label><input type="number" id="ref-paid-pts" min="0" max="1000" value="${Number(s.paidEventPoints ?? 10)}"></div>
+            <div class="cms-field"><label>Free Event Points</label><input type="number" id="ref-free-pts" min="0" max="1000" value="${Number(s.freeEventPoints ?? 0)}"></div>
+            <div class="cms-field">
+              <label>Point Calculation Mode</label>
+              <select id="ref-mode-sel">
+                <option value="max"${s.pointMode === 'max' ? ' selected' : ''}>max — Higher of solo or event points</option>
+                <option value="stack"${s.pointMode === 'stack' ? ' selected' : ''}>stack — Add solo + event points</option>
+                <option value="category_only"${s.pointMode === 'category_only' ? ' selected' : ''}>category_only — Solo uses solo pts, team uses event pts</option>
+              </select>
+            </div>
+            <div class="cms-field"><label>CA Code Placeholder</label><input type="text" id="ref-ca-ph" maxlength="120" value="${esc(s.caRefPlaceholder || '')}"></div>
+            <div class="cms-field"><label>CA Code UI Comment</label><input type="text" id="ref-ca-cmt" maxlength="240" value="${esc(s.caRefComment || '')}"></div>
+            <div class="cms-field"><label>Club Member Placeholder</label><input type="text" id="ref-cm-ph" maxlength="120" value="${esc(s.clubMemberPlaceholder || '')}"></div>
+            <div class="cms-field"><label>Club Member UI Comment</label><input type="text" id="ref-cm-cmt" maxlength="240" value="${esc(s.clubMemberComment || '')}"></div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
+            <button type="button" class="cms-btn primary" id="ref-cfg-save">Save Referral Settings</button>
+            <span id="ref-cfg-msg" style="font-size:12px;color:#86efac"></span>
+          </div>`;
+        document.getElementById('ref-cfg-save')?.addEventListener('click', async () => {
+          const msgEl = document.getElementById('ref-cfg-msg');
+          try {
+            if (msgEl) msgEl.textContent = 'Saving…';
+            await window.NDOBAC_AUTH.saveReferralSettingsAdmin({
+              soloPoints: Number(document.getElementById('ref-solo-pts').value),
+              paidEventPoints: Number(document.getElementById('ref-paid-pts').value),
+              freeEventPoints: Number(document.getElementById('ref-free-pts').value),
+              pointMode: document.getElementById('ref-mode-sel').value,
+              caRefPlaceholder: document.getElementById('ref-ca-ph').value.trim(),
+              caRefComment: document.getElementById('ref-ca-cmt').value.trim(),
+              clubMemberPlaceholder: document.getElementById('ref-cm-ph').value.trim(),
+              clubMemberComment: document.getElementById('ref-cm-cmt').value.trim(),
+            });
+            if (msgEl) msgEl.textContent = 'Saved! Click "Recalculate Points" to retroactively update existing verified referrals.';
+            showToast('Referral settings saved');
+          } catch (err) {
+            if (msgEl) {
+              msgEl.style.color = '#fca5a5';
+              msgEl.textContent = err instanceof Error ? err.message : 'Save failed.';
+            }
+          }
+        });
+      } catch (err) {
+        root.textContent = err instanceof Error ? err.message : 'Failed to load referral settings.';
+      }
+    };
+
+    document.getElementById('ref-cfg-toggle')?.addEventListener('click', () => {
+      const wrap = document.getElementById('ref-cfg-wrap');
+      if (!wrap) return;
+      wrap.hidden = !wrap.hidden;
+      if (!wrap.hidden) void loadReferralSettingsEditor();
+    });
+
+    const loadClubMemberReferralsAdmin = async () => {
+      const root = document.getElementById('club-ref-admin-root');
+      if (!root) return;
+      try {
+        const members = await window.NDOBAC_AUTH.listClubMemberReferralsAdmin();
+        if (!members.length) {
+          root.innerHTML = '<p style="font-size:12.5px;color:#9a9aa2;margin:0">No verified club member referrals yet.</p>';
+          return;
+        }
+        root.innerHTML = `
+          <table class="rbac-audit-table">
+            <thead><tr><th>Member Name</th><th>Referrals</th><th>Total Points</th><th>Segments</th></tr></thead>
+            <tbody>
+              ${members.map(m => {
+                const segs = Array.isArray(m.segments) ? m.segments : [];
+                return `
+                  <tr>
+                    <td><strong>${esc(m.memberName)}</strong></td>
+                    <td style="font-family:ui-monospace,monospace;font-weight:700;color:#e4e4e7">${Number(m.referralCount) || 0}</td>
+                    <td style="font-family:ui-monospace,monospace;font-weight:700;color:#fde68a">${Number(m.totalPoints) || 0} pts</td>
+                    <td>
+                      <div style="display:flex;flex-wrap:wrap;gap:5px">
+                        ${segs.length
+                          ? segs.map(sg => `<span style="font-size:11px;padding:2px 7px;border-radius:6px;background:rgba(244,199,106,.12);border:1px solid rgba(244,199,106,.28);color:#fef3c7">${esc(sg.segmentTitle)} ×${Number(sg.count) || 1}</span>`).join('')
+                          : '<span style="color:#71717a;font-size:11.5px">—</span>'}
+                      </div>
+                    </td>
+                  </tr>`;
+              }).join('')}
+            </tbody>
+          </table>`;
+      } catch (err) {
+        root.textContent = err instanceof Error ? err.message : 'Failed to load club member referrals.';
+      }
+    };
+    document.getElementById('club-ref-refresh')?.addEventListener('click', loadClubMemberReferralsAdmin);
+
     const loadCaAdmin = async () => {
       const caRoot = document.getElementById('ca-admin-root');
       if (!caRoot) return;
@@ -10266,9 +10613,26 @@
                     <div id="ca-adm-thumb-${c.id}" style="width:44px;height:44px;border-radius:8px;overflow:hidden;border:1px solid rgba(255,255,255,.15);background:rgba(0,0,0,.35);display:grid;place-items:center;font-size:9px;color:#9a9aa2">
                       ${c.hasPhoto ? '…' : 'None'}
                     </div>
+                    ${c.photoUrl && /^https:\/\//i.test(c.photoUrl)
+                      ? `<div style="margin-top:4px;display:grid;gap:2px;max-width:130px">
+                          ${c.photoFileName ? `<span style="font-size:9.5px;color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(c.photoFileName)}">${esc(c.photoFileName)}</span>` : ''}
+                          ${(c.photoFileSize > 0 || (c.photoMime && c.photoMime !== 'text/uri-list'))
+                            ? `<span style="font-size:9px;color:#9a9aa2">${esc([c.photoFileSize > 0 ? formatBytesCompact(c.photoFileSize) : '', c.photoMime && c.photoMime !== 'text/uri-list' ? c.photoMime : ''].filter(Boolean).join(' · '))}</span>`
+                            : ''}
+                          <a href="${esc(c.photoUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:9.5px;color:#86efac;text-decoration:underline">Open Drive &rarr;</a>
+                          ${c.photoFileId && /^[A-Za-z0-9_-]{8,160}$/.test(c.photoFileId)
+                            ? `<a href="https://drive.google.com/uc?export=download&id=${encodeURIComponent(c.photoFileId)}" target="_blank" rel="noopener noreferrer" style="font-size:9.5px;color:#fde68a;text-decoration:underline">Download</a>`
+                            : ''}
+                        </div>`
+                      : ''}
                   </td>
                   <td>
-                    <strong>${esc(c.fullName)}</strong>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                      <strong>${esc(c.fullName)}</strong>
+                      ${c.status === 'selected'
+                        ? `<span style="font-size:10.5px;font-family:ui-monospace,monospace;font-weight:700;padding:1px 6px;border-radius:5px;background:rgba(244,199,106,.14);border:1px solid rgba(244,199,106,.35);color:#fde68a">Refs: ${Number(c.referralCount) || 0} · ${Number(c.totalPoints) || 0} pts</span>`
+                        : ''}
+                    </div>
                     <div style="font-size:10.5px;color:#9a9aa2">${esc(c.ownerEmail)}</div>
                     ${c.phone ? `<div style="font-size:10.5px;color:#cbd5e1;font-family:ui-monospace,monospace">${esc(c.phone)}</div>` : ''}
                   </td>
@@ -10361,15 +10725,54 @@
 
         list.forEach(c => {
           if (!c.hasPhoto) return;
+          const el = document.getElementById(`ca-adm-thumb-${c.id}`);
+          const drivePreview = c.photoDirectUrl && /^https:\/\//i.test(c.photoDirectUrl)
+            ? c.photoDirectUrl
+            : (c.photoUrl && /^https:\/\//i.test(c.photoUrl) ? c.photoUrl : '');
+          if (drivePreview && el) {
+            const safeOpen = c.photoUrl && /^https:\/\//i.test(c.photoUrl) ? c.photoUrl : drivePreview;
+            const safeDl = c.photoFileId && /^[A-Za-z0-9_-]{8,160}$/.test(c.photoFileId)
+              ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(c.photoFileId)}`
+              : safeOpen;
+            el.innerHTML = `<img src="${esc(drivePreview)}" alt="${esc(c.fullName)}" style="width:100%;height:100%;object-fit:cover;cursor:pointer" referrerpolicy="no-referrer" title="Click to enlarge">`;
+            const attachPreviewClick = () => {
+              el.querySelector('img')?.addEventListener('click', () => {
+                const pBox = document.getElementById('ca-admin-photo-preview');
+                if (!pBox) return;
+                pBox.innerHTML = `
+                  <div class="cms-card" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+                    <div style="display:flex;align-items:center;gap:12px">
+                      <img src="${esc(drivePreview)}" alt="${esc(c.fullName)}" referrerpolicy="no-referrer" style="width:120px;height:120px;object-fit:cover;border-radius:10px;border:1px solid rgba(244,199,106,.45)">
+                      <div>
+                        <strong style="color:#fff">${esc(c.fullName)}</strong>
+                        <div style="font-size:12px;color:#cbd5e1">${esc(c.institutionName)} · Class ${esc(c.className || '—')}</div>
+                        ${c.photoFileName ? `<div style="font-size:11px;color:#e4e4e7;margin-top:3px">${esc(c.photoFileName)}</div>` : ''}
+                        <div style="display:flex;gap:10px;margin-top:5px;font-size:11.5px">
+                          <a href="${esc(safeOpen)}" target="_blank" rel="noopener noreferrer" style="color:#86efac;text-decoration:underline">Open Original in Drive &rarr;</a>
+                          <a href="${esc(safeDl)}" target="_blank" rel="noopener noreferrer" style="color:#fde68a;text-decoration:underline">Download Original</a>
+                        </div>
+                      </div>
+                    </div>
+                    <button type="button" class="cms-btn" id="ca-adm-photo-close">Close Preview</button>
+                  </div>`;
+                document.getElementById('ca-adm-photo-close')?.addEventListener('click', () => { pBox.innerHTML = ''; });
+              });
+            };
+            attachPreviewClick();
+            el.querySelector('img')?.addEventListener('error', () => {
+              el.innerHTML = `<a href="${esc(safeOpen)}" target="_blank" rel="noopener noreferrer" style="font-size:9px;color:#86efac;text-align:center;padding:2px">Drive</a>`;
+            });
+            return;
+          }
           window.NDOBAC_AUTH.fetchAdminCaPhotoUrl(c.id).then(url => {
-            const el = document.getElementById(`ca-adm-thumb-${c.id}`);
-            if (!el || !url) {
+            const curEl = document.getElementById(`ca-adm-thumb-${c.id}`);
+            if (!curEl || !url) {
               if (url) URL.revokeObjectURL(url);
               return;
             }
             adminCaPhotoUrls.push(url);
-            el.innerHTML = `<img src="${url}" alt="${esc(c.fullName)}" style="width:100%;height:100%;object-fit:cover;cursor:pointer" title="Click to enlarge">`;
-            el.querySelector('img')?.addEventListener('click', () => {
+            curEl.innerHTML = `<img src="${url}" alt="${esc(c.fullName)}" style="width:100%;height:100%;object-fit:cover;cursor:pointer" title="Click to enlarge">`;
+            curEl.querySelector('img')?.addEventListener('click', () => {
               const pBox = document.getElementById('ca-admin-photo-preview');
               if (!pBox) return;
               pBox.innerHTML = `
@@ -10482,9 +10885,28 @@
         caRoot.textContent = err instanceof Error ? err.message : 'Failed to load CA applications.';
       }
     };
-    document.getElementById('ca-admin-refresh')?.addEventListener('click', loadCaAdmin);
+    document.getElementById('ca-admin-refresh')?.addEventListener('click', () => {
+      void loadCaAdmin();
+      void loadClubMemberReferralsAdmin();
+    });
+    document.getElementById('ca-recalc-pts')?.addEventListener('click', async e => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      const origTxt = btn.textContent;
+      btn.textContent = 'Recalculating…';
+      try {
+        const res = await window.NDOBAC_AUTH.recalculateReferralPointsAdmin();
+        showToast(`Recalculated: ${res.awardedRegistrations} referrals, ${res.totalPointsAwarded} total pts`);
+        await Promise.all([loadCaAdmin(), loadClubMemberReferralsAdmin()]);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Recalculation failed');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origTxt;
+      }
+    });
 
-    await Promise.all([load(), loadCaAdmin()]);
+    await Promise.all([load(), loadCaAdmin(), loadClubMemberReferralsAdmin()]);
   }
 
   function bindField(el, getterSetter) {

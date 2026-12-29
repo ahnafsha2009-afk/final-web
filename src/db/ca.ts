@@ -4,6 +4,14 @@ import { db, primaryPool } from './index.ts';
 import { caRegistrations, siteSections, type CaCustomAnswerEntry, type CaStatus } from './schema.ts';
 import { logAuditEvent } from './access.ts';
 import { sendCaSelectionEmail } from '../lib/mailer.ts';
+import { getCaReferralStatsMapAdmin, type CaReferralStats } from './referrals.ts';
+import {
+  buildStandardizedFileName,
+  normalizeDriveUploadResult,
+  sanitizeFileSize,
+  sanitizeMimeType,
+  sanitizeStoredFileName,
+} from '../lib/drive-upload.ts';
 
 const STOP_WORDS = new Set([
   'of',
@@ -89,7 +97,7 @@ export const DEFAULT_CA_SETTINGS: CaSettingsConfig = {
     rollNo: { label: 'Roll No', placeholder: 'e.g. 123456', required: false, enabled: true },
     phone: { label: 'Phone Number', placeholder: '01712345678', required: false, enabled: true },
     photo: {
-      label: 'Applicant Photo (JPG, PNG, or WebP, max 2 MB)',
+      label: 'Applicant Photo (Original high-res JPG, PNG, WebP, or HEIC)',
       placeholder: '',
       required: true,
       enabled: true,
@@ -110,6 +118,11 @@ const REQUIRED_CA_COLUMNS = [
   'custom_answers',
   'photo_data',
   'photo_mime',
+  'photo_file_id',
+  'photo_url',
+  'photo_direct_url',
+  'photo_file_name',
+  'photo_file_size',
   'ca_selection_email_sent_at',
   'email_sent_at',
   'selected_by',
@@ -139,6 +152,11 @@ export async function ensureCaTableOnConnection(runner: SqlRunner): Promise<bool
           "custom_answers" jsonb NOT NULL DEFAULT '{}'::jsonb,
           "photo_data" bytea,
           "photo_mime" text NOT NULL DEFAULT '',
+          "photo_file_id" text NOT NULL DEFAULT '',
+          "photo_url" text NOT NULL DEFAULT '',
+          "photo_direct_url" text NOT NULL DEFAULT '',
+          "photo_file_name" text NOT NULL DEFAULT '',
+          "photo_file_size" integer NOT NULL DEFAULT 0,
           "ca_code" text UNIQUE,
           "status" text NOT NULL DEFAULT 'submitted' CHECK ("status" IN ('submitted', 'selected', 'rejected')),
           "email_sent_at" timestamptz,
@@ -185,6 +203,11 @@ export async function ensureCaTableOnConnection(runner: SqlRunner): Promise<bool
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "custom_answers" jsonb NOT NULL DEFAULT '{}'::jsonb;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_data" bytea;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_mime" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_file_id" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_url" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_direct_url" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_file_name" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_file_size" integer NOT NULL DEFAULT 0;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "email_sent_at" timestamptz;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "ca_selection_email_sent_at" timestamptz;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "selected_by" text;
@@ -397,6 +420,11 @@ export interface CaRegistrationDTO {
   customAnswers: Record<string, CaCustomAnswerEntry>;
   hasPhoto: boolean;
   photoMime: string;
+  photoFileId: string;
+  photoUrl: string;
+  photoDirectUrl: string;
+  photoFileName: string;
+  photoFileSize: number;
   status: CaStatus;
   emailSentAt: string | null;
   caSelectionEmailSentAt: string | null;
@@ -404,6 +432,9 @@ export interface CaRegistrationDTO {
   selectedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  // Admin-only referral metrics — NEVER populated on applicant self-view routes.
+  referralCount?: number;
+  totalPoints?: number;
 }
 
 function normalizeStoredCustomAnswers(raw: unknown): Record<string, CaCustomAnswerEntry> {
@@ -440,6 +471,11 @@ function formatCa(row: {
   phone: string;
   customAnswers?: unknown;
   photoMime: string;
+  photoFileId?: string;
+  photoUrl?: string;
+  photoDirectUrl?: string;
+  photoFileName?: string;
+  photoFileSize?: number;
   status: CaStatus;
   emailSentAt: Date | null;
   caSelectionEmailSentAt?: Date | null;
@@ -453,7 +489,12 @@ function formatCa(row: {
   const hasPhoto =
     typeof row.hasPhoto === 'boolean'
       ? row.hasPhoto
-      : Boolean(row.photoMime || (row.photoData && row.photoData.length > 0));
+      : Boolean(
+          row.photoUrl ||
+            row.photoDirectUrl ||
+            row.photoMime ||
+            (row.photoData && row.photoData.length > 0),
+        );
   const sentTs = row.caSelectionEmailSentAt || row.emailSentAt || null;
   return {
     id: row.id,
@@ -468,6 +509,11 @@ function formatCa(row: {
     customAnswers: normalizeStoredCustomAnswers(row.customAnswers),
     hasPhoto,
     photoMime: row.photoMime || '',
+    photoFileId: row.photoFileId || '',
+    photoUrl: row.photoUrl || '',
+    photoDirectUrl: row.photoDirectUrl || '',
+    photoFileName: row.photoFileName || '',
+    photoFileSize: Number(row.photoFileSize) || 0,
     status: row.status,
     emailSentAt: sentTs ? sentTs.toISOString() : null,
     caSelectionEmailSentAt: sentTs ? sentTs.toISOString() : null,
@@ -490,6 +536,11 @@ function formatCaForAdmin(row: {
   phone: string;
   customAnswers?: unknown;
   photoMime: string;
+  photoFileId?: string;
+  photoUrl?: string;
+  photoDirectUrl?: string;
+  photoFileName?: string;
+  photoFileSize?: number;
   status: CaStatus;
   emailSentAt: Date | null;
   caSelectionEmailSentAt?: Date | null;
@@ -498,10 +549,12 @@ function formatCaForAdmin(row: {
   createdAt: Date;
   updatedAt: Date;
   photoData?: Buffer | null;
-}): CaRegistrationDTO {
+}, stats?: CaReferralStats): CaRegistrationDTO {
   return {
     ...formatCa(row),
     caCode: row.caCode ?? null,
+    referralCount: stats?.referralCount ?? 0,
+    totalPoints: stats?.totalPoints ?? 0,
   };
 }
 
@@ -689,6 +742,11 @@ const caSummarySelection = {
   phone: caRegistrations.phone,
   customAnswers: caRegistrations.customAnswers,
   photoMime: caRegistrations.photoMime,
+  photoFileId: caRegistrations.photoFileId,
+  photoUrl: caRegistrations.photoUrl,
+  photoDirectUrl: caRegistrations.photoDirectUrl,
+  photoFileName: caRegistrations.photoFileName,
+  photoFileSize: caRegistrations.photoFileSize,
   status: caRegistrations.status,
   emailSentAt: caRegistrations.emailSentAt,
   caSelectionEmailSentAt: caRegistrations.caSelectionEmailSentAt,
@@ -765,8 +823,13 @@ export async function registerCampusAmbassador(
     rollNo?: string;
     phone?: string;
     customAnswers?: Record<string, unknown>;
-    photoBase64: string;
+    photoBase64?: string;
     photoMime?: string;
+    photoFileId?: string;
+    photoUrl?: string;
+    photoDirectUrl?: string;
+    photoFileName?: string;
+    photoFileSize?: number;
   },
 ): Promise<CaRegistrationDTO> {
   await ensureCaTableReady();
@@ -821,7 +884,49 @@ export async function registerCampusAmbassador(
     throw new Error('Please enter a valid institution name.');
   }
   const institutionCode = deriveInstitutionCode(institutionName);
-  const photo = parseValidatedPhoto(input.photoBase64, input.photoMime);
+  const hasDrivePhoto = Boolean(input.photoUrl || input.photoFileId || input.photoDirectUrl);
+
+  let photoData: Buffer | null = null;
+  let photoMime = '';
+  let photoFileId = '';
+  let photoUrl = '';
+  let photoDirectUrl = '';
+  let photoFileName = '';
+  let photoFileSize = 0;
+
+  if (hasDrivePhoto) {
+    const normalized = normalizeDriveUploadResult({
+      fileId: input.photoFileId,
+      fileUrl: input.photoUrl,
+      directViewUrl: input.photoDirectUrl,
+    });
+    photoFileId = normalized.fileId;
+    photoUrl = normalized.fileUrl;
+    photoDirectUrl = normalized.directViewUrl;
+    photoMime = sanitizeMimeType(input.photoMime, 'image/jpeg');
+    photoFileSize = sanitizeFileSize(input.photoFileSize);
+    photoFileName = input.photoFileName
+      ? sanitizeStoredFileName(input.photoFileName, 'CA Photo')
+      : buildStandardizedFileName({
+          name: fullName,
+          institution: institutionName,
+          label: 'CA',
+          mimeType: photoMime,
+        });
+  } else if (input.photoBase64 && input.photoBase64.trim()) {
+    const photo = parseValidatedPhoto(input.photoBase64, input.photoMime);
+    photoData = photo.buffer;
+    photoMime = photo.mime;
+    photoFileSize = photo.buffer.length;
+    photoFileName = buildStandardizedFileName({
+      name: fullName,
+      institution: institutionName,
+      label: 'CA',
+      mimeType: photo.mime,
+    });
+  } else {
+    throw new Error('Applicant photo is required.');
+  }
 
   try {
     return await db.transaction(async (tx) => {
@@ -853,8 +958,13 @@ export async function registerCampusAmbassador(
           rollNo,
           phone,
           customAnswers,
-          photoData: photo.buffer,
-          photoMime: photo.mime,
+          photoData,
+          photoMime,
+          photoFileId,
+          photoUrl,
+          photoDirectUrl,
+          photoFileName,
+          photoFileSize,
           caCode: null,
           status: 'submitted',
         })
@@ -952,15 +1062,58 @@ export async function updateMyCaRegistration(
 
   let nextPhotoData = existing.photoData;
   let nextPhotoMime = existing.photoMime;
+  let nextPhotoFileId = existing.photoFileId || '';
+  let nextPhotoUrl = existing.photoUrl || '';
+  let nextPhotoDirectUrl = existing.photoDirectUrl || '';
+  let nextPhotoFileName = existing.photoFileName || '';
+  let nextPhotoFileSize = Number(existing.photoFileSize) || 0;
+
   const rawPhoto = typeof rawBody['photoBase64'] === 'string' ? rawBody['photoBase64'].trim() : '';
   const rawPhotoMime = typeof rawBody['photoMime'] === 'string' ? rawBody['photoMime'] : '';
+  const rawPhotoUrl = typeof rawBody['photoUrl'] === 'string' ? rawBody['photoUrl'].trim() : '';
+  const rawPhotoFileId = typeof rawBody['photoFileId'] === 'string' ? rawBody['photoFileId'].trim() : '';
+  const rawPhotoDirectUrl =
+    typeof rawBody['photoDirectUrl'] === 'string' ? rawBody['photoDirectUrl'].trim() : '';
+  const rawPhotoFileName =
+    typeof rawBody['photoFileName'] === 'string' ? rawBody['photoFileName'].trim() : '';
+  const rawPhotoFileSize = rawBody['photoFileSize'];
 
-  if (rawPhoto) {
+  if (rawPhotoUrl || rawPhotoFileId || rawPhotoDirectUrl) {
+    const normalized = normalizeDriveUploadResult({
+      fileId: rawPhotoFileId,
+      fileUrl: rawPhotoUrl,
+      directViewUrl: rawPhotoDirectUrl,
+    });
+    nextPhotoData = null;
+    nextPhotoFileId = normalized.fileId;
+    nextPhotoUrl = normalized.fileUrl;
+    nextPhotoDirectUrl = normalized.directViewUrl;
+    nextPhotoMime = sanitizeMimeType(rawPhotoMime, 'image/jpeg');
+    nextPhotoFileSize = sanitizeFileSize(rawPhotoFileSize);
+    nextPhotoFileName = rawPhotoFileName
+      ? sanitizeStoredFileName(rawPhotoFileName, 'CA Photo')
+      : buildStandardizedFileName({
+          name: fullName,
+          institution: existing.institutionName,
+          label: 'CA',
+          mimeType: nextPhotoMime,
+        });
+  } else if (rawPhoto) {
     const parsed = parseValidatedPhoto(rawPhoto, rawPhotoMime);
     nextPhotoData = parsed.buffer;
     nextPhotoMime = parsed.mime;
-  } else if (!nextPhotoData || nextPhotoData.length === 0) {
-    throw new Error('Applicant photo is required (JPG, PNG, or WebP).');
+    nextPhotoFileId = '';
+    nextPhotoUrl = '';
+    nextPhotoDirectUrl = '';
+    nextPhotoFileSize = parsed.buffer.length;
+    nextPhotoFileName = buildStandardizedFileName({
+      name: fullName,
+      institution: existing.institutionName,
+      label: 'CA',
+      mimeType: parsed.mime,
+    });
+  } else if (!nextPhotoUrl && !nextPhotoDirectUrl && (!nextPhotoData || nextPhotoData.length === 0)) {
+    throw new Error('Applicant photo is required.');
   }
 
   const [updated] = await db
@@ -971,6 +1124,11 @@ export async function updateMyCaRegistration(
       rollNo,
       photoData: nextPhotoData,
       photoMime: nextPhotoMime,
+      photoFileId: nextPhotoFileId,
+      photoUrl: nextPhotoUrl,
+      photoDirectUrl: nextPhotoDirectUrl,
+      photoFileName: nextPhotoFileName,
+      photoFileSize: nextPhotoFileSize,
       updatedAt: new Date(),
     })
     .where(eq(caRegistrations.id, existing.id))
@@ -981,12 +1139,15 @@ export async function updateMyCaRegistration(
 
 export async function listCaRegistrationsAdmin(): Promise<CaRegistrationDTO[]> {
   await ensureCaTableReady();
-  const rows = await db
-    .select(caSummarySelection)
-    .from(caRegistrations)
-    .orderBy(desc(caRegistrations.createdAt))
-    .limit(500);
-  return rows.map(formatCaForAdmin);
+  const [rows, statsMap] = await Promise.all([
+    db
+      .select(caSummarySelection)
+      .from(caRegistrations)
+      .orderBy(desc(caRegistrations.createdAt))
+      .limit(500),
+    getCaReferralStatsMapAdmin(),
+  ]);
+  return rows.map((row) => formatCaForAdmin(row, statsMap.get(row.id)));
 }
 
 export async function updateCaFieldsAdmin(
