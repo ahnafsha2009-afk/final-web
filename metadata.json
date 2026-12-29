@@ -1,0 +1,6 @@
+{
+  "name": "Outward Bound Adventure Club",
+  "description": "Notre Dame Outward Bound Adventure Club (NDOBAC), Notre Dame College, Dhaka. Home of the National Adventure Festival.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

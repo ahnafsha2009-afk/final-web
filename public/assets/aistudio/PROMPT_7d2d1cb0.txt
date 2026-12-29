@@ -1,0 +1,8 @@
+Make index.html + images/ folder, plain HTML/CSS/JS, no libraries. Use my attached photos and texts exactly. Code only.
+Style: black background, burgundy #800020, headings Barlow Condensed, body system font, left-aligned, hidden scrollbar, smooth inertia scroll, mobile responsive.
+Navbar (fixed dark pill): Home, About, Administration, Alumni, Gallery, NAF (5th-8th NAF), Activities (Indoor & Outdoor, Tour). Icon + label, 3D flip and colour glow on hover, dropdowns (tap on mobile).
+Home: full-screen slideshow of 6 photos (4.5s crossfade, slow zoom, progress bars, parallax); left side club name, Explore button, "9th NAF 2027" burgundy button with liquid wave rising on hover; then About excerpt + Read more, Activities, 9th NAF section, footer.
+Separate views without reload:
+- About: my text + Father Timm photo (only here), hover zoom.
+- Administration: Principal and Moderator: text, photo, small caption, hover zoom.
+- Alumni: cream #f5f1e8, "OBAC Past Committees / Alumni", tabs All + 2022-2023 to 2026-2027, 4 placeholder cards per session (President, General Secretary, Vice President, Treasurer), editable in JS.

@@ -1,0 +1,1455 @@
+import { onAuthStateChanged } from 'firebase/auth';
+import { jsPDF } from 'jspdf';
+import {
+  auth,
+  authFetch as firebaseAuthFetch,
+  createAccountWithEmail,
+  logOut,
+  signInWithEmail,
+  signInWithFacebook,
+  signInWithGoogle,
+} from './lib/firebase.ts';
+import {
+  getSupabaseAccessToken,
+  isSupabaseAuthEnabled,
+  signInWithFacebookSupabase,
+  signOutSupabase,
+  subscribeSupabaseAuthChange,
+} from './lib/supabase.ts';
+
+async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  await auth.authStateReady();
+  if (auth.currentUser) {
+    return firebaseAuthFetch(input, init);
+  }
+  const sbToken = await getSupabaseAccessToken();
+  if (sbToken) {
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', `Bearer ${sbToken}`);
+    if (typeof init.body === 'string' && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    return fetch(input, { ...init, headers });
+  }
+  throw new Error('User must be signed in.');
+}
+
+interface ParsedApiResponse<T = Record<string, unknown>> {
+  ok: boolean;
+  status: number;
+  isJson: boolean;
+  isHtml: boolean;
+  data: T | null;
+  errorMessage: string;
+}
+
+async function readJsonResponse<T = Record<string, unknown>>(
+  res: Response,
+  endpoint: string,
+): Promise<ParsedApiResponse<T>> {
+  const status = res.status;
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  const rawText = await res.text();
+  const trimmed = rawText.trim();
+  const looksHtml =
+    contentType.includes('text/html') ||
+    trimmed.startsWith('<!DOCTYPE') ||
+    trimmed.startsWith('<!doctype') ||
+    trimmed.startsWith('<html') ||
+    trimmed.startsWith('<HTML') ||
+    trimmed.startsWith('<');
+  const declaresJson = contentType.includes('application/json') || contentType.includes('+json');
+  const canTryParse =
+    !looksHtml && trimmed.length > 0 && (declaresJson || trimmed.startsWith('{') || trimmed.startsWith('['));
+
+  if (canTryParse) {
+    try {
+      const data = JSON.parse(trimmed) as T;
+      const rec = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+      const errMsg =
+        typeof rec?.['error'] === 'string' && rec['error'].trim()
+          ? rec['error'].trim()
+          : `Request failed (HTTP ${status || 'unknown'}) on ${endpoint}.`;
+      return { ok: res.ok, status, isJson: true, isHtml: false, data, errorMessage: errMsg };
+    } catch {
+      /* fall through to non-JSON error handling */
+    }
+  }
+
+  if (looksHtml) {
+    return {
+      ok: false,
+      status,
+      isJson: false,
+      isHtml: true,
+      data: null,
+      errorMessage: `Unexpected HTML response (HTTP ${status || 'unknown'}) from ${endpoint}. Please ensure the API server is running and try again.`,
+    };
+  }
+
+  return {
+    ok: false,
+    status,
+    isJson: false,
+    isHtml: false,
+    data: null,
+    errorMessage: `Unexpected non-JSON response (HTTP ${status || 'unknown'}) from ${endpoint}.`,
+  };
+}
+
+export interface AccessRequestInfo {
+  id: number;
+  status: 'pending' | 'approved' | 'denied';
+  note: string;
+  updatedAt: string;
+}
+
+export interface AccessRequestRow {
+  id: number;
+  uid: string;
+  email: string;
+  displayName: string;
+  note: string;
+  status: 'pending' | 'approved' | 'denied';
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AccessUser {
+  id: number;
+  email: string;
+  displayName: string;
+  role: 'super_admin' | 'sub_admin' | 'viewer';
+  active: boolean;
+  signInProvider?: string;
+  isGoogleSignIn?: boolean;
+  allowedPages: string[];
+  grantedBy?: string;
+  pending?: boolean;
+  updatedAt?: string;
+  accessRequest?: AccessRequestInfo | null;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  actorEmail: string;
+  action: string;
+  target: string;
+  details: string;
+  createdAt: string;
+}
+
+export interface BackupSyncStatus {
+  primary: 'supabase' | 'cloudsql';
+  backupConfigured: boolean;
+  state: 'idle' | 'syncing' | 'ok' | 'error';
+  lastSyncAt: string | null;
+  lastError: string | null;
+  lastCounts: Record<string, number>;
+  autoSyncIntervalMinutes: number;
+}
+
+export interface GateCodePairRow {
+  id: number;
+  label: string;
+  code1Hint: string;
+  code2Hint: string;
+  status: 'active' | 'expired' | 'revoked';
+  activeSessions: number;
+  expiresAt: string | null;
+  createdBy: string;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export interface CreatedGateCodePair {
+  id: number;
+  label: string;
+  code1: string;
+  code2: string;
+  code1Hint: string;
+  code2Hint: string;
+  status: string;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface GateSessionRow {
+  id: number;
+  sessionIdPreview: string;
+  codePairId: number;
+  pairLabel: string;
+  volunteerName: string;
+  status: 'active' | 'closed' | 'expired' | 'revoked';
+  lastSeenAt: string;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface ParticipantRow {
+  id: number;
+  ticket_id: string;
+  reg_id: string;
+  participant_name: string;
+  institution_name: string;
+  class_batch?: string;
+  segments: string[];
+  status: 'pending' | 'verified' | 'checked_in' | 'cancelled';
+  scanned_at: string | null;
+  scanned_by: string | null;
+}
+
+export interface SubmissionMeta {
+  id: number;
+  registrationId: number;
+  kind: 'file' | 'drive_link';
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  driveUrl: string;
+  createdAt: string;
+}
+
+export interface UnifiedTicket {
+  ticketId: string;
+  participantName: string;
+  institutionName: string;
+  classBatch: string;
+  totalPaid: number;
+  verifiedSegments: { title: string; category: string; amount: number }[];
+  checkedIn: boolean;
+  scannedAt: string | null;
+  scannedBy: string | null;
+  qrDataUrl: string | null;
+}
+
+export interface Naf9RegistrationRow {
+  id: number;
+  regId: string;
+  ownerEmail?: string;
+  participantName: string;
+  institutionName: string;
+  classBatch: string;
+  phone: string;
+  segmentId: string;
+  segmentTitle: string;
+  segmentCategory: string;
+  amount: number;
+  paymentMethod: string;
+  senderNumber: string;
+  trxId: string;
+  teamMembers: string;
+  status: 'pending' | 'verified' | 'rejected';
+  rejectionReason: string;
+  ticketId: string | null;
+  ticketEmailSentAt?: string | null;
+  isLensation: boolean;
+  submissions: SubmissionMeta[];
+  createdAt: string;
+}
+
+export interface PaymentMethodRow {
+  id: number;
+  code: string;
+  name: string;
+  accountNumber: string;
+  accountType: string;
+  instructions: string;
+  requireTrxId: boolean;
+  trxMinLen: number;
+  trxMaxLen: number;
+  trxRegex: string;
+  trxPlaceholder: string;
+  enabled: boolean;
+  sortOrder: number;
+}
+
+export interface CaFormFieldConfig {
+  label: string;
+  placeholder: string;
+  required: boolean;
+  enabled?: boolean;
+}
+
+export interface CaCustomQuestion {
+  id: string;
+  label: string;
+  placeholder: string;
+  required: boolean;
+  enabled: boolean;
+  longText: boolean;
+}
+
+export interface CaCustomAnswerEntry {
+  label: string;
+  answer: string;
+}
+
+export interface CaSettingsConfig {
+  emailSubject: string;
+  emailBodyTemplate: string;
+  fbGroupUrl: string;
+  photoWarningText: string;
+  formFieldsConfig: {
+    fullName: CaFormFieldConfig;
+    institutionName: CaFormFieldConfig;
+    className: CaFormFieldConfig;
+    rollNo: CaFormFieldConfig;
+    phone: CaFormFieldConfig;
+    photo: CaFormFieldConfig;
+  };
+  customQuestions: CaCustomQuestion[];
+}
+
+export interface CaRegistrationRow {
+  id: number;
+  caCode: string | null;
+  ownerEmail: string;
+  fullName: string;
+  institutionName: string;
+  institutionCode: string;
+  className: string;
+  rollNo: string;
+  phone: string;
+  customAnswers: Record<string, CaCustomAnswerEntry>;
+  hasPhoto: boolean;
+  photoMime: string;
+  status: 'submitted' | 'selected' | 'rejected';
+  emailSentAt: string | null;
+  caSelectionEmailSentAt: string | null;
+  selectedBy: string | null;
+  selectedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CaConflictPayload {
+  error: string;
+  code?: string;
+  ca?: CaRegistrationRow | null;
+}
+
+export interface CreatedScannerOperator {
+  id: string;
+  scanner_id: string;
+  operator_name: string;
+  gate_location: string;
+  status: 'active' | 'inactive' | 'revoked';
+  pin: string;
+  created_at: string;
+}
+
+export interface ScannerOperatorRow {
+  id: string;
+  scanner_id: string;
+  operator_name: string;
+  gate_location: string;
+  status: 'active' | 'inactive' | 'revoked';
+  failed_attempts: number;
+  locked_until: string | null;
+  last_login_at: string | null;
+  last_scan_at: string | null;
+  created_by: string;
+  revoked_at: string | null;
+  revoked_reason: string;
+  created_at: string;
+  updated_at: string;
+  total_scans: number;
+  active_sessions: number;
+}
+
+export interface ScannerCheckinRow {
+  id: string;
+  ticket_id: string;
+  entry_scope: 'daily_entry' | 'single_festival_entry';
+  entry_date: string;
+  gate_location: string;
+  scanner_operator_id: string | null;
+  operator_code: string;
+  operator_name: string;
+  checked_in_at: string;
+  participant_name: string;
+  institution_name: string;
+}
+
+declare global {
+  interface Window {
+    NDOBAC_SCANNER: {
+      getToken: () => string;
+      clearToken: () => void;
+      login: (scannerId: string, pin: string) => Promise<{ status: number; body: Record<string, unknown> }>;
+      logout: () => Promise<void>;
+      me: () => Promise<{ status: number; body: Record<string, unknown> }>;
+      verify: (
+        qrPayload: string,
+        entryScope: 'daily_entry' | 'single_festival_entry',
+      ) => Promise<{ status: number; body: Record<string, unknown> }>;
+      confirm: (verificationToken: string) => Promise<{ status: number; body: Record<string, unknown> }>;
+    };
+    NDOBAC_AUTH: {
+      signIn: () => Promise<AccessUser>;
+      signInFacebook: () => Promise<AccessUser | null>;
+      signInEmail: (email: string, password: string) => Promise<AccessUser>;
+      registerEmail: (email: string, password: string, displayName?: string) => Promise<AccessUser>;
+      signOut: () => Promise<void>;
+      getMe: () => Promise<AccessUser | null>;
+      getCurrentUser: () => AccessUser | null;
+      listUsers: () => Promise<AccessUser[]>;
+      saveUser: (email: string, allowedPages: string[], active: boolean) => Promise<AccessUser>;
+      revokeUser: (id: number) => Promise<void>;
+      requestAccess: (note: string) => Promise<AccessRequestInfo>;
+      listAccessRequests: () => Promise<{ requests: AccessRequestRow[]; pendingCount: number }>;
+      approveAccessRequest: (id: number, allowedPages: string[]) => Promise<void>;
+      denyAccessRequest: (id: number) => Promise<void>;
+      listAudit: () => Promise<AuditLogEntry[]>;
+      getBackupStatus: () => Promise<BackupSyncStatus>;
+      runBackupSync: () => Promise<BackupSyncStatus>;
+      importCloudSqlToSupabase: () => Promise<{ ok: boolean; counts: Record<string, number> }>;
+      getGateOverview: () => Promise<{ pairs: GateCodePairRow[]; sessions: GateSessionRow[] }>;
+      createGateCodes: (label: string, expiresInHours: number | null) => Promise<CreatedGateCodePair>;
+      revokeGateCodes: (pairId: number) => Promise<void>;
+      listScannerOperators: () => Promise<ScannerOperatorRow[]>;
+      createScannerOperator: (payload: {
+        operatorName: string;
+        gateLocation: string;
+        customScannerId?: string;
+        customPin?: string;
+      }) => Promise<CreatedScannerOperator>;
+      setScannerOperatorStatus: (
+        id: string,
+        status: 'active' | 'inactive' | 'revoked',
+        reason?: string,
+      ) => Promise<{ id: string; scanner_id: string; status: string }>;
+      listScannerCheckins: (limit?: number) => Promise<ScannerCheckinRow[]>;
+      listParticipants: () => Promise<{ stats: { total: number; checkedIn: number; pending: number }; participants: ParticipantRow[] }>;
+      createParticipant: (payload: {
+        participantName: string;
+        institutionName: string;
+        segments: string[];
+        email?: string;
+        phone?: string;
+      }) => Promise<{ pass: ParticipantRow; qr_data_url: string }>;
+      getParticipantQr: (ticketId: string) => Promise<string>;
+      getMyRegistrations: () => Promise<{
+        user: { email: string; displayName: string };
+        ticket: UnifiedTicket | null;
+        registrations: Naf9RegistrationRow[];
+      }>;
+      registerNaf9: (payload: {
+        segmentId: string;
+        segmentTitle: string;
+        segmentCategory: string;
+        amount: number;
+        name: string;
+        institution: string;
+        classBatch: string;
+        phone: string;
+        method: string;
+        senderNumber: string;
+        trxId: string;
+        team: string;
+      }) => Promise<{ id: number; regId: string; status: string }>;
+      resubmitPayment: (regDbId: number, method: string, senderNumber: string, trxId: string) => Promise<void>;
+      uploadLensationFile: (regDbId: number, file: File) => Promise<SubmissionMeta>;
+      saveLensationDrive: (regDbId: number, driveUrl: string) => Promise<SubmissionMeta>;
+      downloadSubmissionFile: (subId: number, fileName: string) => Promise<void>;
+      deleteSubmission: (subId: number) => Promise<void>;
+      downloadTicketPdf: (ticket: UnifiedTicket) => void;
+      listPayments: () => Promise<{
+        summary: {
+          grandTotal: number;
+          verifiedCount: number;
+          pendingCount: number;
+          rejectedCount: number;
+          totalRegistrations: number;
+        };
+        segmentBreakdown: { title: string; total: number; paid: number }[];
+        registrations: Naf9RegistrationRow[];
+      }>;
+      verifyPayment: (regDbId: number) => Promise<{
+        ok: boolean;
+        ticketId: string | null;
+        emailSent?: boolean;
+        alreadySent?: boolean;
+        emailSkipped?: boolean;
+        emailError?: string;
+      }>;
+      resendTicketEmailAdmin: (regDbId: number) => Promise<{
+        ok: boolean;
+        ticketId: string | null;
+        emailSent: boolean;
+        emailSkipped?: boolean;
+        emailError?: string;
+      }>;
+      rejectPayment: (regDbId: number, reason: string) => Promise<void>;
+      editPayment: (regDbId: number, patch: Record<string, unknown>) => Promise<void>;
+      deletePayment: (regDbId: number) => Promise<void>;
+      getPaymentMethods: () => Promise<PaymentMethodRow[]>;
+      listAllPaymentMethods: () => Promise<PaymentMethodRow[]>;
+      createPaymentMethod: (payload: Partial<PaymentMethodRow>) => Promise<PaymentMethodRow>;
+      updatePaymentMethod: (id: number, patch: Partial<PaymentMethodRow>) => Promise<PaymentMethodRow>;
+      deletePaymentMethod: (id: number) => Promise<void>;
+      fetchSections: () => Promise<Record<string, unknown>>;
+      saveSection: (key: string, data: Record<string, unknown>) => Promise<{ ok: boolean; status: number; error?: string }>;
+      getPublicCaSettings: () => Promise<{
+        formFieldsConfig: CaSettingsConfig['formFieldsConfig'];
+        photoWarningText: string;
+        customQuestions: CaCustomQuestion[];
+      }>;
+      getMyCaRegistration: () => Promise<CaRegistrationRow | null>;
+      fetchMyCaPhotoUrl: () => Promise<string | null>;
+      registerCampusAmbassador: (payload: {
+        fullName: string;
+        institutionName: string;
+        className: string;
+        rollNo?: string;
+        phone?: string;
+        customAnswers?: Record<string, string>;
+        photoBase64: string;
+        photoMime?: string;
+      }) => Promise<CaRegistrationRow>;
+      updateMyCaRegistration: (payload: {
+        fullName: string;
+        className: string;
+        rollNo?: string;
+        photoBase64?: string;
+        photoMime?: string;
+      }) => Promise<CaRegistrationRow>;
+      listCaRegistrations: () => Promise<CaRegistrationRow[]>;
+      fetchAdminCaPhotoUrl: (id: number) => Promise<string | null>;
+      editCaAdmin: (
+        id: number,
+        patch: {
+          fullName?: string;
+          institutionName?: string;
+          className?: string;
+          rollNo?: string;
+          phone?: string;
+        },
+      ) => Promise<CaRegistrationRow>;
+      selectCaAdmin: (id: number) => Promise<{
+        ca: CaRegistrationRow;
+        emailSent: boolean;
+        alreadySent?: boolean;
+        emailSkipped?: boolean;
+        emailError?: string;
+      }>;
+      resendCaEmailAdmin: (id: number) => Promise<{
+        ca: CaRegistrationRow;
+        emailSent: boolean;
+        emailSkipped?: boolean;
+        emailError?: string;
+      }>;
+      rejectCaAdmin: (id: number) => Promise<CaRegistrationRow>;
+      getCaSettingsAdmin: () => Promise<CaSettingsConfig>;
+      saveCaSettingsAdmin: (settings: CaSettingsConfig) => Promise<CaSettingsConfig>;
+      onUserChange: (cb: (u: AccessUser | null) => void) => void;
+    };
+  }
+}
+
+let cachedUser: AccessUser | null = null;
+let inFlightMe: Promise<AccessUser | null> | null = null;
+const listeners: Array<(u: AccessUser | null) => void> = [];
+
+function notify(u: AccessUser | null) {
+  cachedUser = u;
+  for (const fn of listeners) {
+    try { fn(u); } catch { /* ignore listener errors */ }
+  }
+}
+
+function fetchMeFromServer(): Promise<AccessUser | null> {
+  if (inFlightMe) return inFlightMe;
+  inFlightMe = (async () => {
+    try {
+      await auth.authStateReady();
+      const hasFirebase = Boolean(auth.currentUser);
+      const sbToken = hasFirebase ? null : await getSupabaseAccessToken();
+      if (!hasFirebase && !sbToken) {
+        notify(null);
+        return null;
+      }
+      const res = await authFetch('/api/auth/me');
+      const parsed = await readJsonResponse<{ user?: AccessUser | null }>(res, '/api/auth/me');
+      if (!parsed.ok || !parsed.isJson) {
+        notify(null);
+        return null;
+      }
+      const u = (parsed.data?.user ?? null) as AccessUser | null;
+      notify(u);
+      return u;
+    } catch {
+      notify(null);
+      return null;
+    } finally {
+      inFlightMe = null;
+    }
+  })();
+  return inFlightMe;
+}
+
+onAuthStateChanged(auth, (fbUser) => {
+  if (fbUser) {
+    void fetchMeFromServer();
+  } else {
+    void getSupabaseAccessToken().then((tok) => {
+      if (tok) void fetchMeFromServer();
+      else notify(null);
+    });
+  }
+});
+
+void subscribeSupabaseAuthChange((hasSession) => {
+  if (hasSession) {
+    void fetchMeFromServer();
+  } else if (!auth.currentUser) {
+    notify(null);
+  }
+});
+
+function generateUnifiedTicketPdf(ticket: UnifiedTicket) {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [210, 108] });
+
+  // Cream main ticket background
+  doc.setFillColor(248, 243, 234);
+  doc.roundedRect(6, 6, 198, 96, 4, 4, 'F');
+  doc.setDrawColor(114, 22, 47);
+  doc.setLineWidth(0.6);
+  doc.roundedRect(6, 6, 198, 96, 4, 4, 'S');
+
+  // Deep burgundy header band
+  doc.setFillColor(74, 15, 33);
+  doc.rect(6, 6, 198, 18, 'F');
+
+  doc.setTextColor(244, 199, 106);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.text('NOTRE DAME OUTWARD BOUND ADVENTURE CLUB', 14, 14);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(232, 220, 200);
+  doc.text('NDOBAC  •  EST. 1966  •  DHAKA', 14, 19);
+
+  doc.setTextColor(244, 199, 106);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.text('9TH EDITION • 2027', 132, 16, { align: 'right' });
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(8);
+  doc.text('OFFICIAL ENTRY STUB', 171, 13.5, { align: 'center' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.5);
+  doc.setTextColor(232, 220, 200);
+  doc.text('ADMIT ONE • DAY 1 & 2', 171, 18.5, { align: 'center' });
+
+  // Perforated vertical divider
+  doc.setDrawColor(158, 136, 128);
+  doc.setLineWidth(0.4);
+  doc.setLineDashPattern([2, 2], 0);
+  doc.line(140, 24, 140, 102);
+  doc.setLineDashPattern([], 0);
+
+  // Event Title & Meta
+  doc.setTextColor(45, 11, 22);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(17);
+  doc.text('9th National Adventure Festival 2027', 14, 34);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(92, 64, 72);
+  doc.text('26–27 March 2027   •   Notre Dame College, Dhaka   •   Day 1 & Day 2', 14, 40.5);
+
+  doc.setDrawColor(214, 200, 185);
+  doc.line(14, 44, 134, 44);
+
+  // Participant Name & Ticket ID Box
+  doc.setFontSize(7);
+  doc.setTextColor(124, 100, 106);
+  doc.setFont('helvetica', 'bold');
+  doc.text('PARTICIPANT NAME', 14, 50);
+  doc.setFontSize(13);
+  doc.setTextColor(35, 10, 18);
+  doc.text(ticket.participantName.slice(0, 34), 14, 57);
+
+  doc.setDrawColor(74, 15, 33);
+  doc.setLineWidth(0.6);
+  doc.roundedRect(88, 47.5, 46, 14, 2, 2, 'S');
+  doc.setFontSize(6.5);
+  doc.setTextColor(124, 100, 106);
+  doc.text('TICKET ID', 111, 52, { align: 'center' });
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(74, 15, 33);
+  doc.text(ticket.ticketId, 111, 58, { align: 'center' });
+
+  doc.setDrawColor(214, 200, 185);
+  doc.line(14, 65, 134, 65);
+
+  // Institution & Class / Batch
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7);
+  doc.setTextColor(124, 100, 106);
+  doc.text('INSTITUTION', 14, 70.5);
+  doc.text('CLASS / BATCH', 88, 70.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(35, 10, 18);
+  doc.text(ticket.institutionName.slice(0, 38), 14, 76);
+  doc.text((ticket.classBatch || '—').slice(0, 20), 88, 76);
+
+  // Verified Segments + Total
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7);
+  doc.setTextColor(124, 100, 106);
+  doc.text(`VERIFIED SEGMENTS (${ticket.verifiedSegments.length})`, 14, 83);
+  doc.setTextColor(21, 100, 58);
+  doc.text(`TOTAL PAID: TK ${ticket.totalPaid}`, 134, 83, { align: 'right' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(45, 11, 22);
+  const segText = ticket.verifiedSegments.map((s) => `${s.title} (${s.amount > 0 ? 'TK ' + s.amount : 'Free'})`).join(' • ');
+  doc.text(doc.splitTextToSize(segText, 118).slice(0, 2), 14, 88.5);
+
+  doc.setFontSize(6.5);
+  doc.setTextColor(124, 100, 106);
+  doc.text('Present this pass (printed or on phone) with a valid institutional ID card at the gate. Non-transferable.', 14, 97.5);
+
+  // Right stub QR code (encodes opaque signed QR token)
+  if (ticket.qrDataUrl && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(ticket.qrDataUrl)) {
+    doc.setFillColor(255, 255, 255);
+    doc.roundedRect(149, 30, 44, 44, 2, 2, 'F');
+    doc.addImage(ticket.qrDataUrl, 'PNG', 151, 32, 40, 40);
+  }
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(74, 15, 33);
+  doc.text(ticket.ticketId, 171, 80, { align: 'center' });
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7);
+  doc.setTextColor(124, 100, 106);
+  doc.text('SCAN QR AT ENTRY GATE', 171, 85, { align: 'center' });
+
+  doc.setDrawColor(74, 15, 33);
+  doc.rect(155, 88.5, 4, 4);
+  doc.rect(173, 88.5, 4, 4);
+  doc.setFontSize(7);
+  doc.setTextColor(45, 11, 22);
+  doc.text('DAY 1', 160.5, 91.6);
+  doc.text('DAY 2', 178.5, 91.6);
+
+  doc.setFontSize(6.5);
+  doc.setTextColor(124, 100, 106);
+  doc.text('NOTRE DAME COLLEGE • DHAKA', 171, 97.5, { align: 'center' });
+
+  doc.save(`NDOBAC-9th-NAF-${ticket.ticketId}.pdf`);
+}
+
+window.NDOBAC_AUTH = {
+  async signIn() {
+    await signInWithGoogle();
+    const me = await fetchMeFromServer();
+    if (!me) throw new Error('Could not verify your account with the server.');
+    return me;
+  },
+  async signInFacebook() {
+    if (await isSupabaseAuthEnabled()) {
+      await signInWithFacebookSupabase();
+      return null;
+    }
+    await signInWithFacebook();
+    const me = await fetchMeFromServer();
+    if (!me) throw new Error('Could not verify your Facebook account with the server.');
+    return me;
+  },
+  async signInEmail(email: string, password: string) {
+    await signInWithEmail(email, password);
+    const me = await fetchMeFromServer();
+    if (!me) throw new Error('Could not verify your account with the server.');
+    return me;
+  },
+  async registerEmail(email: string, password: string, displayName = '') {
+    await createAccountWithEmail(email, password, displayName);
+    const me = await fetchMeFromServer();
+    if (!me) throw new Error('Could not verify your new account with the server.');
+    return me;
+  },
+  async signOut() {
+    await Promise.allSettled([logOut(), signOutSupabase()]);
+    notify(null);
+  },
+  async getMe() {
+    return fetchMeFromServer();
+  },
+  getCurrentUser() {
+    return cachedUser;
+  },
+  async listUsers() {
+    const res = await authFetch('/api/admin/users');
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to load access list.');
+    return (body?.users || []) as AccessUser[];
+  },
+  async saveUser(email: string, allowedPages: string[], active: boolean) {
+    const res = await authFetch('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify({ email, allowedPages, active }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to save permissions.');
+    return body.user as AccessUser;
+  },
+  async revokeUser(id: number) {
+    const res = await authFetch(`/api/admin/users/${id}`, { method: 'DELETE' });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to revoke access.');
+  },
+  async requestAccess(note: string) {
+    const res = await authFetch('/api/auth/request-access', {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to submit access request.');
+    return body.accessRequest as AccessRequestInfo;
+  },
+  async listAccessRequests() {
+    const res = await authFetch('/api/admin/requests');
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to load access requests.');
+    return {
+      requests: (body?.requests || []) as AccessRequestRow[],
+      pendingCount: Number(body?.pendingCount || 0),
+    };
+  },
+  async approveAccessRequest(id: number, allowedPages: string[]) {
+    const res = await authFetch(`/api/admin/requests/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({ allowedPages }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to approve request.');
+  },
+  async denyAccessRequest(id: number) {
+    const res = await authFetch(`/api/admin/requests/${id}/deny`, { method: 'POST' });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to deny request.');
+  },
+  async listAudit() {
+    const res = await authFetch('/api/admin/audit');
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to load audit log.');
+    return (body?.logs || []) as AuditLogEntry[];
+  },
+  async getBackupStatus() {
+    const res = await authFetch('/api/admin/backup/status');
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to load database sync status.');
+    return body as BackupSyncStatus;
+  },
+  async runBackupSync() {
+    const res = await authFetch('/api/admin/backup/sync', { method: 'POST' });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Backup sync failed.');
+    return body.status as BackupSyncStatus;
+  },
+  async importCloudSqlToSupabase() {
+    const res = await authFetch('/api/admin/backup/import-from-cloudsql', { method: 'POST' });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Import failed.');
+    return body as { ok: boolean; counts: Record<string, number> };
+  },
+  async getGateOverview() {
+    const res = await authFetch('/api/admin/gate');
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to load gate access codes.');
+    return {
+      pairs: (body?.pairs || []) as GateCodePairRow[],
+      sessions: (body?.sessions || []) as GateSessionRow[],
+    };
+  },
+  async createGateCodes(label: string, expiresInHours: number | null) {
+    const res = await authFetch('/api/admin/gate/codes', {
+      method: 'POST',
+      body: JSON.stringify({ label, expiresInHours }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to generate access codes.');
+    return body.pair as CreatedGateCodePair;
+  },
+  async revokeGateCodes(pairId: number) {
+    const res = await authFetch(`/api/admin/gate/codes/${pairId}/revoke`, { method: 'POST' });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to revoke access code pair.');
+  },
+  async listParticipants() {
+    const res = await authFetch('/api/admin/participants');
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to load participants.');
+    return {
+      stats: body.stats as { total: number; checkedIn: number; pending: number },
+      participants: (body?.participants || []) as ParticipantRow[],
+    };
+  },
+  async createParticipant(payload) {
+    const res = await authFetch('/api/admin/participants', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to create participant pass.');
+    return { pass: body.pass as ParticipantRow, qr_data_url: String(body.qr_data_url || '') };
+  },
+  async getParticipantQr(ticketId: string) {
+    const res = await authFetch(`/api/admin/participants/${encodeURIComponent(ticketId)}/qr`);
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to generate QR pass.');
+    return String(body.qr_data_url || '');
+  },
+  async getMyRegistrations() {
+    const res = await authFetch('/api/naf9/my-registrations');
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to load registrations.');
+    return body as {
+      user: { email: string; displayName: string };
+      ticket: UnifiedTicket | null;
+      registrations: Naf9RegistrationRow[];
+    };
+  },
+  async registerNaf9(payload) {
+    const res = await authFetch('/api/naf9/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to submit registration.');
+    return body as { id: number; regId: string; status: string };
+  },
+  async resubmitPayment(regDbId: number, method: string, senderNumber: string, trxId: string) {
+    const res = await authFetch(`/api/naf9/registrations/${regDbId}/resubmit`, {
+      method: 'POST',
+      body: JSON.stringify({ method, senderNumber, trxId }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to resubmit payment.');
+  },
+  async uploadLensationFile(regDbId: number, file: File) {
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error('File must be 5 MB or smaller.');
+    }
+    const res = await authFetch(`/api/naf9/registrations/${regDbId}/submission/file`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+        'X-File-Name': encodeURIComponent(file.name),
+        'X-File-Type': file.type || 'application/octet-stream',
+      },
+      body: file,
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'File upload failed.');
+    return body.submission as SubmissionMeta;
+  },
+  async saveLensationDrive(regDbId: number, driveUrl: string) {
+    const res = await authFetch(`/api/naf9/registrations/${regDbId}/submission/drive`, {
+      method: 'POST',
+      body: JSON.stringify({ driveUrl }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Could not save Drive link.');
+    return body.submission as SubmissionMeta;
+  },
+  async downloadSubmissionFile(subId: number, fileName: string) {
+    const res = await authFetch(`/api/naf9/submissions/${subId}/file`);
+    if (!res.ok) throw new Error('Failed to download file.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName || 'submission';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  },
+  async deleteSubmission(subId: number) {
+    const res = await authFetch(`/api/naf9/submissions/${subId}`, { method: 'DELETE' });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to delete submission.');
+  },
+  downloadTicketPdf(ticket: UnifiedTicket) {
+    generateUnifiedTicketPdf(ticket);
+  },
+  async listPayments() {
+    const res = await authFetch('/api/admin/payments');
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to load payments.');
+    return body as {
+      summary: {
+        grandTotal: number;
+        verifiedCount: number;
+        pendingCount: number;
+        rejectedCount: number;
+        totalRegistrations: number;
+      };
+      segmentBreakdown: { title: string; total: number; paid: number }[];
+      registrations: Naf9RegistrationRow[];
+    };
+  },
+  async verifyPayment(regDbId: number) {
+    const res = await authFetch(`/api/admin/payments/${regDbId}/verify`, { method: 'POST' });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to verify payment.');
+    return {
+      ok: Boolean(body.ok),
+      ticketId: (body.ticketId ?? null) as string | null,
+      emailSent: Boolean(body.emailSent),
+      alreadySent: Boolean(body.alreadySent),
+      emailSkipped: Boolean(body.emailSkipped),
+      emailError: typeof body.emailError === 'string' ? body.emailError : undefined,
+    };
+  },
+  async resendTicketEmailAdmin(regDbId: number) {
+    const res = await authFetch(`/api/admin/payments/${regDbId}/resend-ticket-email`, { method: 'POST' });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to resend ticket email.');
+    return {
+      ok: Boolean(body.ok),
+      ticketId: (body.ticketId ?? null) as string | null,
+      emailSent: Boolean(body.emailSent),
+      emailSkipped: Boolean(body.emailSkipped),
+      emailError: typeof body.emailError === 'string' ? body.emailError : undefined,
+    };
+  },
+  async rejectPayment(regDbId: number, reason: string) {
+    const res = await authFetch(`/api/admin/payments/${regDbId}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to reject payment.');
+  },
+  async editPayment(regDbId: number, patch: Record<string, unknown>) {
+    const res = await authFetch(`/api/admin/payments/${regDbId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to update registration.');
+  },
+  async deletePayment(regDbId: number) {
+    const res = await authFetch(`/api/admin/payments/${regDbId}`, { method: 'DELETE' });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to delete registration.');
+  },
+  async getPaymentMethods() {
+    const res = await fetch('/api/naf9/payment-methods');
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body?.error || 'Failed to load payment methods.');
+    return (body?.methods || []) as PaymentMethodRow[];
+  },
+  async listAllPaymentMethods() {
+    const res = await authFetch('/api/admin/payment-methods');
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to load payment methods.');
+    return (body?.methods || []) as PaymentMethodRow[];
+  },
+  async createPaymentMethod(payload) {
+    const res = await authFetch('/api/admin/payment-methods', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to add payment method.');
+    return body.method as PaymentMethodRow;
+  },
+  async updatePaymentMethod(id: number, patch) {
+    const res = await authFetch(`/api/admin/payment-methods/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to update payment method.');
+    return body.method as PaymentMethodRow;
+  },
+  async deletePaymentMethod(id: number) {
+    const res = await authFetch(`/api/admin/payment-methods/${id}`, { method: 'DELETE' });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error || 'Failed to delete payment method.');
+  },
+  async fetchSections() {
+    try {
+      const res = await fetch('/api/sections');
+      const parsed = await readJsonResponse<{ sections?: Record<string, unknown> }>(res, '/api/sections');
+      if (!parsed.ok || !parsed.isJson) return {};
+      return (parsed.data?.sections || {}) as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  },
+  async saveSection(key: string, data: Record<string, unknown>) {
+    try {
+      const endpoint = `/api/sections/${encodeURIComponent(key)}`;
+      const res = await authFetch(endpoint, {
+        method: 'PUT',
+        body: JSON.stringify({ data }),
+      });
+      const parsed = await readJsonResponse<{ error?: string }>(res, endpoint);
+      if (parsed.ok) return { ok: true, status: res.status };
+      return { ok: false, status: res.status, error: parsed.errorMessage || 'Save denied.' };
+    } catch {
+      return { ok: false, status: 0, error: 'Network error while saving.' };
+    }
+  },
+  async getPublicCaSettings() {
+    const res = await fetch('/api/ca/settings', { cache: 'no-store' });
+    const parsed = await readJsonResponse<{
+      error?: string;
+      formFieldsConfig?: CaSettingsConfig['formFieldsConfig'];
+      photoWarningText?: string;
+      customQuestions?: CaCustomQuestion[];
+    }>(res, '/api/ca/settings');
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to load CA form configuration.');
+    }
+    const body = parsed.data;
+    return {
+      formFieldsConfig: body.formFieldsConfig as CaSettingsConfig['formFieldsConfig'],
+      photoWarningText: typeof body.photoWarningText === 'string' ? body.photoWarningText : '',
+      customQuestions: Array.isArray(body.customQuestions)
+        ? (body.customQuestions as CaCustomQuestion[])
+        : [],
+    };
+  },
+  async getMyCaRegistration() {
+    const res = await authFetch('/api/ca/me', { cache: 'no-store' });
+    const parsed = await readJsonResponse<{
+      error?: string;
+      code?: string;
+      ca?: CaRegistrationRow | null;
+    }>(res, '/api/ca/me');
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      const err = new Error(parsed.errorMessage || 'Failed to load Campus Ambassador status.') as Error & {
+        code?: string;
+        status?: number;
+      };
+      err.status = res.status;
+      err.code = parsed.data?.code;
+      throw err;
+    }
+    return (parsed.data.ca ?? null) as CaRegistrationRow | null;
+  },
+  async fetchMyCaPhotoUrl() {
+    const res = await authFetch('/api/ca/me/photo', { cache: 'no-store' });
+    if (res.status === 404) return null;
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok || contentType.includes('text/html') || contentType.includes('application/json')) {
+      const parsed = await readJsonResponse(res, '/api/ca/me/photo');
+      throw new Error(parsed.errorMessage || 'Failed to load your uploaded photo.');
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
+  async registerCampusAmbassador(payload) {
+    const res = await authFetch('/api/ca/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const parsed = await readJsonResponse<CaConflictPayload & { ca?: CaRegistrationRow }>(
+      res,
+      '/api/ca/register',
+    );
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      const err = new Error(parsed.errorMessage || 'CA registration failed.') as Error & {
+        status?: number;
+        code?: string;
+        ca?: CaRegistrationRow | null;
+      };
+      err.status = res.status;
+      err.code = parsed.data?.code;
+      err.ca = parsed.data?.ca ?? null;
+      throw err;
+    }
+    return parsed.data.ca as CaRegistrationRow;
+  },
+  async updateMyCaRegistration(payload) {
+    const res = await authFetch('/api/ca/me', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    const parsed = await readJsonResponse<{ error?: string; ca?: CaRegistrationRow }>(
+      res,
+      '/api/ca/me',
+    );
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to update CA profile.');
+    }
+    return parsed.data.ca as CaRegistrationRow;
+  },
+  async listCaRegistrations() {
+    const res = await authFetch('/api/admin/ca', { cache: 'no-store' });
+    const parsed = await readJsonResponse<{ error?: string; registrations?: CaRegistrationRow[] }>(
+      res,
+      '/api/admin/ca',
+    );
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to load CA registrations.');
+    }
+    return (parsed.data.registrations || []) as CaRegistrationRow[];
+  },
+  async fetchAdminCaPhotoUrl(id: number) {
+    const res = await authFetch(`/api/admin/ca/${id}/photo`, { cache: 'no-store' });
+    if (res.status === 404) return null;
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok || contentType.includes('text/html') || contentType.includes('application/json')) return null;
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
+  async editCaAdmin(id, patch) {
+    const endpoint = `/api/admin/ca/${id}`;
+    const res = await authFetch(endpoint, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+    const parsed = await readJsonResponse<{ error?: string; ca?: CaRegistrationRow }>(res, endpoint);
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to update CA application.');
+    }
+    return parsed.data.ca as CaRegistrationRow;
+  },
+  async selectCaAdmin(id: number) {
+    const endpoint = `/api/admin/ca/${id}/select`;
+    const res = await authFetch(endpoint, { method: 'POST' });
+    const parsed = await readJsonResponse<{
+      error?: string;
+      ca?: CaRegistrationRow;
+      emailSent?: boolean;
+      alreadySent?: boolean;
+      emailSkipped?: boolean;
+      emailError?: string;
+    }>(res, endpoint);
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to select Campus Ambassador.');
+    }
+    const body = parsed.data;
+    return {
+      ca: body.ca as CaRegistrationRow,
+      emailSent: Boolean(body.emailSent),
+      alreadySent: Boolean(body.alreadySent),
+      emailSkipped: Boolean(body.emailSkipped),
+      emailError: typeof body.emailError === 'string' ? body.emailError : undefined,
+    };
+  },
+  async resendCaEmailAdmin(id: number) {
+    const endpoint = `/api/admin/ca/${id}/resend-email`;
+    const res = await authFetch(endpoint, { method: 'POST' });
+    const parsed = await readJsonResponse<{
+      error?: string;
+      ca?: CaRegistrationRow;
+      emailSent?: boolean;
+      emailSkipped?: boolean;
+      emailError?: string;
+    }>(res, endpoint);
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to resend CA selection email.');
+    }
+    const body = parsed.data;
+    return {
+      ca: body.ca as CaRegistrationRow,
+      emailSent: Boolean(body.emailSent),
+      emailSkipped: Boolean(body.emailSkipped),
+      emailError: typeof body.emailError === 'string' ? body.emailError : undefined,
+    };
+  },
+  async rejectCaAdmin(id: number) {
+    const endpoint = `/api/admin/ca/${id}/reject`;
+    const res = await authFetch(endpoint, { method: 'POST' });
+    const parsed = await readJsonResponse<{ error?: string; ca?: CaRegistrationRow }>(res, endpoint);
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to reject Campus Ambassador.');
+    }
+    return parsed.data.ca as CaRegistrationRow;
+  },
+  async getCaSettingsAdmin() {
+    const res = await authFetch('/api/admin/ca/settings', { cache: 'no-store' });
+    const parsed = await readJsonResponse<{ error?: string; settings?: CaSettingsConfig }>(
+      res,
+      '/api/admin/ca/settings',
+    );
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to load CA settings.');
+    }
+    return parsed.data.settings as CaSettingsConfig;
+  },
+  async saveCaSettingsAdmin(settings: CaSettingsConfig) {
+    const res = await authFetch('/api/admin/ca/settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    });
+    const parsed = await readJsonResponse<{ error?: string; settings?: CaSettingsConfig }>(
+      res,
+      '/api/admin/ca/settings',
+    );
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to save CA settings.');
+    }
+    return parsed.data.settings as CaSettingsConfig;
+  },
+  async listScannerOperators() {
+    const res = await authFetch('/api/admin/scanner/operators', { cache: 'no-store' });
+    const parsed = await readJsonResponse<{ error?: string; operators?: ScannerOperatorRow[] }>(
+      res,
+      '/api/admin/scanner/operators',
+    );
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to load scanner operators.');
+    }
+    return (parsed.data.operators || []) as ScannerOperatorRow[];
+  },
+  async createScannerOperator(payload) {
+    const res = await authFetch('/api/admin/scanner/operators', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const parsed = await readJsonResponse<{ error?: string; operator?: CreatedScannerOperator }>(
+      res,
+      '/api/admin/scanner/operators',
+    );
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to create scanner operator.');
+    }
+    return parsed.data.operator as CreatedScannerOperator;
+  },
+  async setScannerOperatorStatus(id, status, reason = '') {
+    const endpoint = `/api/admin/scanner/operators/${encodeURIComponent(id)}/status`;
+    const res = await authFetch(endpoint, {
+      method: 'POST',
+      body: JSON.stringify({ status, reason }),
+    });
+    const parsed = await readJsonResponse<{
+      error?: string;
+      operator?: { id: string; scanner_id: string; status: string };
+    }>(res, endpoint);
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to update operator status.');
+    }
+    return parsed.data.operator as { id: string; scanner_id: string; status: string };
+  },
+  async listScannerCheckins(limit = 100) {
+    const endpoint = `/api/admin/scanner/checkins?limit=${encodeURIComponent(String(limit))}`;
+    const res = await authFetch(endpoint, { cache: 'no-store' });
+    const parsed = await readJsonResponse<{ error?: string; checkins?: ScannerCheckinRow[] }>(
+      res,
+      endpoint,
+    );
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to load check-in attribution feed.');
+    }
+    return (parsed.data.checkins || []) as ScannerCheckinRow[];
+  },
+  onUserChange(cb) {
+    listeners.push(cb);
+  },
+};
+
+const SCANNER_TOKEN_KEY = 'ndobac_scanner_session_token';
+
+window.NDOBAC_SCANNER = {
+  getToken() {
+    try {
+      return sessionStorage.getItem(SCANNER_TOKEN_KEY) || '';
+    } catch {
+      return '';
+    }
+  },
+  clearToken() {
+    try {
+      sessionStorage.removeItem(SCANNER_TOKEN_KEY);
+    } catch {
+      /* ignore storage errors */
+    }
+  },
+  async login(scannerId: string, pin: string) {
+    const res = await fetch('/api/scanner/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scanner_id: scannerId, pin }),
+    });
+    const parsed = await readJsonResponse<Record<string, unknown>>(res, '/api/scanner/login');
+    const body: Record<string, unknown> =
+      parsed.isJson && parsed.data
+        ? parsed.data
+        : { ok: false, error: parsed.errorMessage };
+    if (res.ok && typeof body['session_token'] === 'string' && body['session_token']) {
+      try {
+        sessionStorage.setItem(SCANNER_TOKEN_KEY, body['session_token']);
+      } catch {
+        /* ignore storage errors */
+      }
+    }
+    return { status: res.status, body };
+  },
+  async logout() {
+    const tok = window.NDOBAC_SCANNER.getToken();
+    window.NDOBAC_SCANNER.clearToken();
+    if (!tok) return;
+    await fetch('/api/scanner/logout', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tok}` },
+    }).catch(() => {});
+  },
+  async me() {
+    const tok = window.NDOBAC_SCANNER.getToken();
+    if (!tok) return { status: 401, body: { ok: false, code: 'UNAUTHORIZED' } };
+    const res = await fetch('/api/scanner/me', {
+      headers: { Authorization: `Bearer ${tok}` },
+    });
+    const parsed = await readJsonResponse<Record<string, unknown>>(res, '/api/scanner/me');
+    const body: Record<string, unknown> =
+      parsed.isJson && parsed.data
+        ? parsed.data
+        : { ok: false, error: parsed.errorMessage };
+    if (res.status === 401) window.NDOBAC_SCANNER.clearToken();
+    return { status: res.status, body };
+  },
+  async verify(qrPayload: string, entryScope: 'daily_entry' | 'single_festival_entry') {
+    const tok = window.NDOBAC_SCANNER.getToken();
+    const res = await fetch('/api/scanner/verify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tok}`,
+      },
+      body: JSON.stringify({ qr_payload: qrPayload, entry_scope: entryScope }),
+    });
+    const parsed = await readJsonResponse<Record<string, unknown>>(res, '/api/scanner/verify');
+    const body: Record<string, unknown> =
+      parsed.isJson && parsed.data
+        ? parsed.data
+        : { ok: false, error: parsed.errorMessage };
+    if (res.status === 401) window.NDOBAC_SCANNER.clearToken();
+    return { status: res.status, body };
+  },
+  async confirm(verificationToken: string) {
+    const tok = window.NDOBAC_SCANNER.getToken();
+    const res = await fetch('/api/scanner/confirm', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tok}`,
+      },
+      body: JSON.stringify({ verification_token: verificationToken }),
+    });
+    const parsed = await readJsonResponse<Record<string, unknown>>(res, '/api/scanner/confirm');
+    const body: Record<string, unknown> =
+      parsed.isJson && parsed.data
+        ? parsed.data
+        : { ok: false, error: parsed.errorMessage };
+    if (res.status === 401) window.NDOBAC_SCANNER.clearToken();
+    return { status: res.status, body };
+  },
+};
+
