@@ -3583,26 +3583,121 @@ var DEFAULT_CA_SETTINGS = {
     "Notre Dame Outward Bound Adventure Club (NDOBAC)"
   ].join("\n"),
   fbGroupUrl: "https://www.facebook.com/groups/",
+  formTitle: "Apply as Campus Ambassador",
+  formSubtitle: "Complete all fields below (one application per verified Google account). Selected ambassadors receive their permanent CA code here and via email.",
+  submitButtonText: "Submit CA Application",
   photoWarningText: "Important Photo Requirement: Your face must be clearly visible. Please use a clean, clear background\u2014photos where your face is hidden, blurred, or unrecognizable will not be accepted.",
+  photoConfirmText: "I confirm my face is clearly visible with a clean, clear background.",
+  acknowledgementText: "I declare that all information provided above is true and accurate, and I agree to uphold all 9th NAF 2027 Campus Ambassador guidelines conducted by NDOBAC.",
   formFieldsConfig: {
-    fullName: { label: "Full Name", placeholder: "Your full name", required: true, enabled: true },
+    timestampInfo: {
+      label: "Timestamp (Auto-generated)",
+      placeholder: "Auto-recorded on submission",
+      required: false,
+      enabled: true
+    },
+    email: {
+      label: "Email address (Verified Google Account)",
+      placeholder: "Verified automatically from your Google account",
+      required: true,
+      enabled: true
+    },
+    fullName: { label: "Name", placeholder: "Your full name", required: true, enabled: true },
     institutionName: {
-      label: "Institution Name",
-      placeholder: "e.g. Notre Dame College",
+      label: "Your Institution",
+      placeholder: "e.g. Notre Dame College, Dhaka",
+      required: true,
+      enabled: true
+    },
+    branch: {
+      label: "Branch (If any)",
+      placeholder: "e.g. Main / English Version / Evening (optional)",
+      required: false,
+      enabled: true
+    },
+    educationalLevel: {
+      label: "Educational Level",
+      placeholder: "e.g. Class 11\u201312 / HSC / Undergraduate",
       required: true,
       enabled: true
     },
     className: {
-      label: "Class",
-      placeholder: "e.g. Class 11 / Class 12",
+      label: "Educational Level",
+      placeholder: "e.g. Class 11\u201312 / HSC / Undergraduate",
       required: true,
       enabled: true
     },
-    rollNo: { label: "Roll No", placeholder: "e.g. 123456", required: false, enabled: true },
-    phone: { label: "Phone Number", placeholder: "01712345678", required: false, enabled: true },
+    rollNo: { label: "Roll No", placeholder: "e.g. 123456", required: false, enabled: false },
+    phone: { label: "Phone Number", placeholder: "017XXXXXXXX", required: true, enabled: true },
+    whatsappNumber: {
+      label: "Whatsapp Number",
+      placeholder: "017XXXXXXXX",
+      required: true,
+      enabled: true
+    },
+    facebookUrl: {
+      label: "Facebook Profile URL",
+      placeholder: "https://www.facebook.com/your.profile",
+      required: true,
+      enabled: true
+    },
+    instagramUrl: {
+      label: "Instagram Profile URL",
+      placeholder: "https://www.instagram.com/username or @username",
+      required: false,
+      enabled: true
+    },
+    socialFollowers: {
+      label: "How many followers do you have on your social accounts",
+      placeholder: "e.g. FB 2.4k, IG 1.2k",
+      required: false,
+      enabled: true
+    },
+    previousExperience: {
+      label: "Do you have any previous experience of being a Campus Ambassador?",
+      placeholder: "Share any previous Campus Ambassador roles or write N/A if none...",
+      required: false,
+      enabled: true
+    },
+    caAchievement: {
+      label: "Do you have any achievement as a Campus Ambassador?",
+      placeholder: "Awards, Best CA titles, milestone achievements (optional)",
+      required: false,
+      enabled: true
+    },
+    estimatedParticipants: {
+      label: "How many participants can you bring approximately?",
+      placeholder: "e.g. 25\u201340 participants",
+      required: false,
+      enabled: true
+    },
+    institutionalClubs: {
+      label: "Are you connected with any Institutional clubs?",
+      placeholder: "Club names and your position/role (if any)",
+      required: false,
+      enabled: true
+    },
+    extraCurricularActivities: {
+      label: "Are you connected with any kind of extra-curricular activities?",
+      placeholder: "Debate, science fairs, volunteering, sports, leadership, etc.",
+      required: false,
+      enabled: true
+    },
     photo: {
-      label: "Applicant Photo (Original high-res JPG, PNG, WebP, or HEIC)",
+      label: "Your picture (Original high-res JPG, PNG, WebP, or HEIC)",
       placeholder: "",
+      required: true,
+      enabled: true
+    },
+    obacMemberRef: {
+      label: "OBAC Member Reference (If any)",
+      placeholder: "Optional \u2014 Name of referring OBAC member (visible to Admin only)",
+      required: false,
+      enabled: true
+    },
+    acknowledgement: {
+      label: "Acknowledgement",
+      placeholder: "I declare that all information provided above is true and accurate, and I agree to uphold all 9th NAF 2027 Campus Ambassador guidelines conducted by NDOBAC.",
       required: true,
       enabled: true
     }
@@ -3998,14 +4093,16 @@ function extractPgError(err) {
 function mergeCaSettings(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
   const rawFields = src["formFieldsConfig"] && typeof src["formFieldsConfig"] === "object" ? src["formFieldsConfig"] : {};
-  const mergeField = (key, forceRequired) => {
+  const mergeField = (key, opts) => {
     const def = DEFAULT_CA_SETTINGS.formFieldsConfig[key];
-    const f = rawFields[key] && typeof rawFields[key] === "object" ? rawFields[key] : {};
+    const fallbackKey = key === "educationalLevel" ? "className" : void 0;
+    const rawCandidate = rawFields[key] && typeof rawFields[key] === "object" ? rawFields[key] : fallbackKey && rawFields[fallbackKey] && typeof rawFields[fallbackKey] === "object" ? rawFields[fallbackKey] : {};
+    const f = rawCandidate;
     return {
-      label: typeof f["label"] === "string" && f["label"].trim() ? f["label"].trim().slice(0, 80) : def.label,
-      placeholder: typeof f["placeholder"] === "string" ? f["placeholder"].trim().slice(0, 120) : def.placeholder,
-      required: forceRequired === true ? true : typeof f["required"] === "boolean" ? f["required"] : def.required,
-      enabled: typeof f["enabled"] === "boolean" ? f["enabled"] : def.enabled !== false
+      label: typeof f["label"] === "string" && f["label"].trim() ? f["label"].trim().slice(0, 240) : def.label,
+      placeholder: typeof f["placeholder"] === "string" ? f["placeholder"].trim().slice(0, 300) : def.placeholder,
+      required: opts?.forceRequired === true ? true : typeof f["required"] === "boolean" ? f["required"] : def.required,
+      enabled: opts?.forceEnabled === true ? true : typeof f["enabled"] === "boolean" ? f["enabled"] : def.enabled !== false
     };
   };
   const fbRaw = typeof src["fbGroupUrl"] === "string" ? src["fbGroupUrl"].trim() : "";
@@ -4034,18 +4131,39 @@ function mergeCaSettings(raw) {
       longText: q["longText"] !== false
     });
   }
+  const educationalLevelCfg = mergeField("educationalLevel");
   return {
     emailSubject: typeof src["emailSubject"] === "string" && src["emailSubject"].trim() ? src["emailSubject"].trim().slice(0, 200) : DEFAULT_CA_SETTINGS.emailSubject,
     emailBodyTemplate: typeof src["emailBodyTemplate"] === "string" && src["emailBodyTemplate"].trim() ? src["emailBodyTemplate"].trim().slice(0, 4e3) : DEFAULT_CA_SETTINGS.emailBodyTemplate,
     fbGroupUrl: fbSafe.slice(0, 400),
+    formTitle: typeof src["formTitle"] === "string" && src["formTitle"].trim() ? src["formTitle"].trim().slice(0, 120) : DEFAULT_CA_SETTINGS.formTitle,
+    formSubtitle: typeof src["formSubtitle"] === "string" && src["formSubtitle"].trim() ? src["formSubtitle"].trim().slice(0, 500) : DEFAULT_CA_SETTINGS.formSubtitle,
+    submitButtonText: typeof src["submitButtonText"] === "string" && src["submitButtonText"].trim() ? src["submitButtonText"].trim().slice(0, 80) : DEFAULT_CA_SETTINGS.submitButtonText,
     photoWarningText: typeof src["photoWarningText"] === "string" && src["photoWarningText"].trim() ? src["photoWarningText"].trim().slice(0, 600) : DEFAULT_CA_SETTINGS.photoWarningText,
+    photoConfirmText: typeof src["photoConfirmText"] === "string" && src["photoConfirmText"].trim() ? src["photoConfirmText"].trim().slice(0, 300) : DEFAULT_CA_SETTINGS.photoConfirmText,
+    acknowledgementText: typeof src["acknowledgementText"] === "string" && src["acknowledgementText"].trim() ? src["acknowledgementText"].trim().slice(0, 600) : DEFAULT_CA_SETTINGS.acknowledgementText,
     formFieldsConfig: {
-      fullName: mergeField("fullName", true),
-      institutionName: mergeField("institutionName", true),
-      className: mergeField("className", true),
+      timestampInfo: mergeField("timestampInfo", { forceEnabled: true }),
+      email: mergeField("email", { forceRequired: true, forceEnabled: true }),
+      fullName: mergeField("fullName", { forceRequired: true, forceEnabled: true }),
+      institutionName: mergeField("institutionName", { forceRequired: true, forceEnabled: true }),
+      branch: mergeField("branch"),
+      educationalLevel: educationalLevelCfg,
+      className: educationalLevelCfg,
       rollNo: mergeField("rollNo"),
       phone: mergeField("phone"),
-      photo: mergeField("photo", true)
+      whatsappNumber: mergeField("whatsappNumber"),
+      facebookUrl: mergeField("facebookUrl"),
+      instagramUrl: mergeField("instagramUrl"),
+      socialFollowers: mergeField("socialFollowers"),
+      previousExperience: mergeField("previousExperience"),
+      caAchievement: mergeField("caAchievement"),
+      estimatedParticipants: mergeField("estimatedParticipants"),
+      institutionalClubs: mergeField("institutionalClubs"),
+      extraCurricularActivities: mergeField("extraCurricularActivities"),
+      photo: mergeField("photo", { forceRequired: true, forceEnabled: true }),
+      obacMemberRef: mergeField("obacMemberRef"),
+      acknowledgement: mergeField("acknowledgement", { forceRequired: true, forceEnabled: true })
     },
     customQuestions
   };
@@ -4055,7 +4173,17 @@ async function getCaSettings() {
   return mergeCaSettings(row?.data);
 }
 async function saveCaSettings(input, actorEmail, actorUid) {
-  const merged = mergeCaSettings(input);
+  const existing = await getCaSettings();
+  const patch = input && typeof input === "object" ? input : {};
+  const mergedInput = {
+    ...existing,
+    ...patch,
+    formFieldsConfig: {
+      ...existing.formFieldsConfig,
+      ...patch["formFieldsConfig"] && typeof patch["formFieldsConfig"] === "object" ? patch["formFieldsConfig"] : {}
+    }
+  };
+  const merged = mergeCaSettings(mergedInput);
   await db.insert(siteSections).values({
     key: CA_SETTINGS_KEY,
     data: merged,
@@ -4176,29 +4304,69 @@ async function registerCampusAmbassador(ownerUid, ownerEmail, input) {
   const branch = cleanShortText(input.branch, 120);
   const educationalLevel = cleanShortText(input.educationalLevel || input.className, 80);
   const rollNo = cleanShortText(input.rollNo, 40);
+  const fcfg = settings.formFieldsConfig;
+  const isFieldRequired = (key) => fcfg[key].enabled !== false && Boolean(fcfg[key].required);
   if (!cleanUid || !cleanEmail) {
     throw new Error("Verified Google account identity is required.");
   }
   if (!fullName || fullName.length < 2) {
-    throw new Error("Name is required.");
+    throw new Error(`${fcfg.fullName.label || "Name"} is required.`);
   }
   if (!institutionName || institutionName.length < 2) {
-    throw new Error("Your Institution is required.");
+    throw new Error(`${fcfg.institutionName.label || "Your Institution"} is required.`);
   }
-  if (!educationalLevel) {
-    throw new Error("Educational Level is required.");
+  if (isFieldRequired("branch") && !branch) {
+    throw new Error(`${fcfg.branch.label || "Branch"} is required.`);
   }
-  const phone = cleanPhoneField(input.phone, "Phone Number", true);
-  const whatsappNumber = cleanPhoneField(input.whatsappNumber, "Whatsapp Number", true);
-  const facebookUrl = validateSafeHttpsUrl(input.facebookUrl, "Facebook Profile URL");
+  if (isFieldRequired("educationalLevel") && !educationalLevel) {
+    throw new Error(`${fcfg.educationalLevel.label || "Educational Level"} is required.`);
+  }
+  if (isFieldRequired("rollNo") && !rollNo) {
+    throw new Error(`${fcfg.rollNo.label || "Roll No"} is required.`);
+  }
+  const phone = cleanPhoneField(
+    input.phone,
+    fcfg.phone.label || "Phone Number",
+    isFieldRequired("phone")
+  );
+  const whatsappNumber = cleanPhoneField(
+    input.whatsappNumber,
+    fcfg.whatsappNumber.label || "Whatsapp Number",
+    isFieldRequired("whatsappNumber")
+  );
+  const facebookUrl = isFieldRequired("facebookUrl") ? validateSafeHttpsUrl(input.facebookUrl, fcfg.facebookUrl.label || "Facebook Profile URL") : validateOptionalHttpsUrl(input.facebookUrl, fcfg.facebookUrl.label || "Facebook Profile URL");
   const instagramUrl = validateInstagramUrlOrHandle(input.instagramUrl);
+  if (isFieldRequired("instagramUrl") && !instagramUrl) {
+    throw new Error(`${fcfg.instagramUrl.label || "Instagram Profile URL"} is required.`);
+  }
   const socialFollowers = cleanShortText(input.socialFollowers, 160);
+  if (isFieldRequired("socialFollowers") && !socialFollowers) {
+    throw new Error(`${fcfg.socialFollowers.label || "Social Followers"} is required.`);
+  }
   const previousExperience = cleanLongText(input.previousExperience, 2500);
+  if (isFieldRequired("previousExperience") && !previousExperience) {
+    throw new Error(`${fcfg.previousExperience.label || "Previous CA experience"} is required.`);
+  }
   const caAchievement = cleanLongText(input.caAchievement, 2500);
+  if (isFieldRequired("caAchievement") && !caAchievement) {
+    throw new Error(`${fcfg.caAchievement.label || "CA achievement"} is required.`);
+  }
   const estimatedParticipants = cleanShortText(input.estimatedParticipants, 80);
+  if (isFieldRequired("estimatedParticipants") && !estimatedParticipants) {
+    throw new Error(`${fcfg.estimatedParticipants.label || "Estimated participants"} is required.`);
+  }
   const institutionalClubs = cleanLongText(input.institutionalClubs, 1500);
+  if (isFieldRequired("institutionalClubs") && !institutionalClubs) {
+    throw new Error(`${fcfg.institutionalClubs.label || "Institutional clubs"} is required.`);
+  }
   const extraCurricularActivities = cleanLongText(input.extraCurricularActivities, 2500);
+  if (isFieldRequired("extraCurricularActivities") && !extraCurricularActivities) {
+    throw new Error(`${fcfg.extraCurricularActivities.label || "Extra-curricular activities"} is required.`);
+  }
   const obacMemberRef = cleanShortText(input.obacMemberRef, 120);
+  if (isFieldRequired("obacMemberRef") && !obacMemberRef) {
+    throw new Error(`${fcfg.obacMemberRef.label || "OBAC Member Reference"} is required.`);
+  }
   if (input.acknowledged !== true) {
     throw new Error("You must confirm the Acknowledgement checkbox before submitting.");
   }
@@ -4209,6 +4377,9 @@ async function registerCampusAmbassador(ownerUid, ownerEmail, input) {
     if (!q.enabled) continue;
     const rawVal = rawCustomAnswers[q.id];
     const ans = typeof rawVal === "string" ? rawVal.trim().slice(0, 5e4) : "";
+    if (q.required && !ans) {
+      throw new Error(`${q.label} is required.`);
+    }
     if (ans) {
       customAnswers[q.id] = { label: q.label, answer: ans };
     }
@@ -4370,9 +4541,14 @@ async function updateMyCaRegistration(ownerUid, ownerEmail, rawBody) {
   const rawLevel = typeof rawBody["educationalLevel"] === "string" ? rawBody["educationalLevel"] : typeof rawBody["className"] === "string" ? rawBody["className"] : void 0;
   const educationalLevel = rawLevel !== void 0 ? cleanShortText(rawLevel, 80) : existing.educationalLevel || existing.className;
   const rollNo = typeof rawBody["rollNo"] === "string" ? cleanShortText(rawBody["rollNo"], 40) : existing.rollNo;
-  const phone = typeof rawBody["phone"] === "string" ? cleanPhoneField(rawBody["phone"], "Phone Number", true) : existing.phone;
-  const whatsappNumber = typeof rawBody["whatsappNumber"] === "string" ? cleanPhoneField(rawBody["whatsappNumber"], "Whatsapp Number", true) : existing.whatsappNumber;
-  const facebookUrl = typeof rawBody["facebookUrl"] === "string" ? validateOptionalHttpsUrl(rawBody["facebookUrl"], "Facebook Profile URL") : existing.facebookUrl;
+  const settings = await getCaSettings();
+  const fcfg = settings.formFieldsConfig;
+  const reqPhone = fcfg.phone.enabled !== false && Boolean(fcfg.phone.required);
+  const reqWa = fcfg.whatsappNumber.enabled !== false && Boolean(fcfg.whatsappNumber.required);
+  const reqEdu = fcfg.educationalLevel.enabled !== false && Boolean(fcfg.educationalLevel.required);
+  const phone = typeof rawBody["phone"] === "string" ? cleanPhoneField(rawBody["phone"], fcfg.phone.label || "Phone Number", reqPhone) : existing.phone;
+  const whatsappNumber = typeof rawBody["whatsappNumber"] === "string" ? cleanPhoneField(rawBody["whatsappNumber"], fcfg.whatsappNumber.label || "Whatsapp Number", reqWa) : existing.whatsappNumber;
+  const facebookUrl = typeof rawBody["facebookUrl"] === "string" ? fcfg.facebookUrl.enabled !== false && Boolean(fcfg.facebookUrl.required) ? validateSafeHttpsUrl(rawBody["facebookUrl"], fcfg.facebookUrl.label || "Facebook Profile URL") : validateOptionalHttpsUrl(rawBody["facebookUrl"], fcfg.facebookUrl.label || "Facebook Profile URL") : existing.facebookUrl;
   const instagramUrl = typeof rawBody["instagramUrl"] === "string" ? validateInstagramUrlOrHandle(rawBody["instagramUrl"]) : existing.instagramUrl;
   const socialFollowers = typeof rawBody["socialFollowers"] === "string" ? cleanShortText(rawBody["socialFollowers"], 160) : existing.socialFollowers;
   const previousExperience = typeof rawBody["previousExperience"] === "string" ? cleanLongText(rawBody["previousExperience"], 2500) : existing.previousExperience;
@@ -4381,10 +4557,10 @@ async function updateMyCaRegistration(ownerUid, ownerEmail, rawBody) {
   const institutionalClubs = typeof rawBody["institutionalClubs"] === "string" ? cleanLongText(rawBody["institutionalClubs"], 1500) : existing.institutionalClubs;
   const extraCurricularActivities = typeof rawBody["extraCurricularActivities"] === "string" ? cleanLongText(rawBody["extraCurricularActivities"], 2500) : existing.extraCurricularActivities;
   if (!fullName || fullName.length < 2) {
-    throw new Error("Name is required.");
+    throw new Error(`${fcfg.fullName.label || "Name"} is required.`);
   }
-  if (!educationalLevel) {
-    throw new Error("Educational Level is required.");
+  if (reqEdu && !educationalLevel) {
+    throw new Error(`${fcfg.educationalLevel.label || "Educational Level"} is required.`);
   }
   let nextPhotoData = existing.photoData;
   let nextPhotoMime = existing.photoMime;
@@ -5008,7 +5184,7 @@ function getSheetsWebhookConfig() {
   const fallbackUploadUrl = (process.env["GAS_UPLOAD_URL"] || "").trim();
   const rawUrl = dedicatedUrl || fallbackUploadUrl;
   const secret = (process.env["GAS_SHEETS_SECRET"] || process.env["GAS_UPLOAD_SECRET"] || "").trim();
-  if (!rawUrl || !secret) {
+  if (!rawUrl) {
     return { enabled: false, url: "", secret: "" };
   }
   try {
@@ -5030,7 +5206,7 @@ function createBackupSyncToken(secret) {
     exp: now + 5 * 60 * 1e3
   };
   const payloadB64 = Buffer.from(JSON.stringify(claims), "utf8").toString("base64url");
-  const sigB64 = crypto6.createHmac("sha256", secret).update(payloadB64, "utf8").digest("base64url");
+  const sigB64 = secret ? crypto6.createHmac("sha256", secret).update(payloadB64, "utf8").digest("base64url") : "unauthorized";
   return `${payloadB64}.${sigB64}`;
 }
 function getSheetsBackupStatus() {
@@ -6458,8 +6634,13 @@ async function createApp(options = {}) {
       const payload = await withShortCache("ca_settings", PUBLIC_CACHE_TTL_MS, async () => {
         const settings = await getCaSettings();
         return {
+          formTitle: settings.formTitle,
+          formSubtitle: settings.formSubtitle,
+          submitButtonText: settings.submitButtonText,
           formFieldsConfig: settings.formFieldsConfig,
           photoWarningText: settings.photoWarningText,
+          photoConfirmText: settings.photoConfirmText,
+          acknowledgementText: settings.acknowledgementText,
           customQuestions: settings.customQuestions
         };
       });
