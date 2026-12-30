@@ -47,6 +47,8 @@ var ALLOWED_SECTION_KEYS = [
   "partners",
   "alumni",
   "gallery",
+  "indoor-outdoor",
+  "tour",
   "naf-5",
   "naf-6",
   "naf-7",
@@ -238,6 +240,7 @@ var caRegistrations = pgTable("ca_registrations", {
   photoFileSize: integer("photo_file_size").notNull().default(0),
   caCode: text("ca_code").unique(),
   status: text("status").$type().notNull().default("submitted"),
+  rejectionReason: text("rejection_reason").notNull().default(""),
   referralCount: integer("referral_count").notNull().default(0),
   totalPoints: integer("total_points").notNull().default(0),
   emailSentAt: timestamp("email_sent_at", { withTimezone: true }),
@@ -523,11 +526,49 @@ async function ensureTicketSecurityColumns() {
 
 // src/db/access.ts
 function getSuperAdminEmail() {
-  return (process.env["SUPER_ADMIN_EMAIL"] || "ahnafsha2009@gmail.com").trim().toLowerCase();
+  return (process.env["SUPER_ADMIN_EMAIL"] || "").trim().toLowerCase();
 }
-function sanitizeAllowedPages(input) {
+var CUSTOM_PAGES_REGISTRY_KEY = "__site_pages__";
+function slugifyCustomPageKey(raw) {
+  const cleaned = String(raw || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 36);
+  if (!cleaned) return "";
+  return cleaned.startsWith("custom-") ? cleaned : `custom-${cleaned}`;
+}
+async function getCustomPagesRegistry() {
+  try {
+    const [row] = await db.select({ data: siteSections.data }).from(siteSections).where(eq(siteSections.key, CUSTOM_PAGES_REGISTRY_KEY)).limit(1);
+    const list = row?.data && Array.isArray(row.data["pages"]) ? row.data["pages"] : [];
+    const out = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const item of list) {
+      if (!item || typeof item !== "object") continue;
+      const obj = item;
+      const key = typeof obj["key"] === "string" ? slugifyCustomPageKey(obj["key"]) : "";
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        key,
+        label: typeof obj["label"] === "string" && obj["label"].trim() ? obj["label"].trim().slice(0, 40) : key,
+        title: typeof obj["title"] === "string" && obj["title"].trim() ? obj["title"].trim().slice(0, 120) : typeof obj["label"] === "string" ? obj["label"].trim() : key,
+        subtitle: typeof obj["subtitle"] === "string" ? obj["subtitle"].trim().slice(0, 300) : "",
+        showInNav: obj["showInNav"] !== false,
+        showInFooter: obj["showInFooter"] !== false,
+        createdAt: typeof obj["createdAt"] === "string" ? obj["createdAt"] : (/* @__PURE__ */ new Date()).toISOString()
+      });
+    }
+    return out;
+  } catch (error) {
+    console.error("Failed to load custom pages registry:", error);
+    return [];
+  }
+}
+async function getValidSectionKeys() {
+  const custom = await getCustomPagesRegistry();
+  return [...ALLOWED_SECTION_KEYS, ...custom.map((p) => p.key)];
+}
+function sanitizeAllowedPages(input, validKeys) {
   if (!Array.isArray(input)) return [];
-  const validSet = new Set(ALLOWED_SECTION_KEYS);
+  const validSet = new Set(validKeys || ALLOWED_SECTION_KEYS);
   const out = /* @__PURE__ */ new Set();
   for (const item of input) {
     if (typeof item === "string" && validSet.has(item)) {
@@ -633,7 +674,8 @@ async function upsertSubAdmin(targetEmail, allowedPagesInput, active, actorEmail
   if (email === getSuperAdminEmail()) {
     throw new Error("Main Admin access cannot be modified or restricted.");
   }
-  const allowedPages = active ? sanitizeAllowedPages(allowedPagesInput) : [];
+  const validKeys = active ? await getValidSectionKeys() : [];
+  const allowedPages = active ? sanitizeAllowedPages(allowedPagesInput, validKeys) : [];
   const nextRole = active && allowedPages.length > 0 ? "sub_admin" : "viewer";
   try {
     const existing = await db.select().from(users).where(eq(users.email, email)).limit(1);
@@ -715,7 +757,7 @@ async function listAuditLogs() {
 }
 async function getAllSiteSections() {
   try {
-    return await db.select().from(siteSections).limit(32);
+    return await db.select().from(siteSections).limit(100);
   } catch (error) {
     console.error("Failed to fetch site sections:", error);
     throw new Error("Failed to load site content.", { cause: error });
@@ -742,6 +784,139 @@ async function saveSiteSection(key, data, actorEmail, actorUid) {
     console.error("Failed to save site section:", error);
     throw new Error("Failed to save section content.", { cause: error });
   }
+}
+async function createCustomPageAdmin(input, actorEmail, actorUid) {
+  const label = String(input.label || "").trim().slice(0, 40);
+  if (!label || label.length < 2) {
+    throw new Error("Please enter a page name (at least 2 characters).");
+  }
+  const key = slugifyCustomPageKey(input.slug || label);
+  if (!key || key === "custom-" || key.length < 9) {
+    throw new Error("Please enter a valid page name or URL slug (letters/numbers).");
+  }
+  if (ALLOWED_SECTION_KEYS.includes(key)) {
+    throw new Error("That page key is reserved by a built-in page.");
+  }
+  const pages = await getCustomPagesRegistry();
+  if (pages.some((p) => p.key === key)) {
+    throw new Error(`A page with link "#${key}" already exists.`);
+  }
+  if (pages.length >= 25) {
+    throw new Error("Maximum of 25 custom pages reached.");
+  }
+  const newPage = {
+    key,
+    label,
+    title: String(input.title || label).trim().slice(0, 120) || label,
+    subtitle: String(input.subtitle || "").trim().slice(0, 300),
+    showInNav: input.showInNav !== false,
+    showInFooter: input.showInFooter !== false,
+    createdAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+  const nextPages = [...pages, newPage];
+  await db.insert(siteSections).values({
+    key: CUSTOM_PAGES_REGISTRY_KEY,
+    data: { pages: nextPages },
+    updatedBy: actorEmail,
+    updatedAt: /* @__PURE__ */ new Date()
+  }).onConflictDoUpdate({
+    target: siteSections.key,
+    set: {
+      data: { pages: nextPages },
+      updatedBy: actorEmail,
+      updatedAt: /* @__PURE__ */ new Date()
+    }
+  });
+  await db.insert(siteSections).values({
+    key,
+    data: {
+      kicker: "NDOBAC Information",
+      heading: newPage.title,
+      subtitle: newPage.subtitle || "Edit every heading, paragraph, photo, and button on this page from the Admin Panel.",
+      banner: "",
+      ctaLabel: "",
+      ctaHref: "",
+      sections: [
+        {
+          title: "Section Heading",
+          body: "Add your content here from the Admin Panel. You can add as many sections, images, and action buttons as you need.",
+          image: "",
+          buttonLabel: "",
+          buttonHref: ""
+        }
+      ]
+    },
+    updatedBy: actorEmail,
+    updatedAt: /* @__PURE__ */ new Date()
+  }).onConflictDoNothing();
+  await logAuditEvent(actorEmail, actorUid, "create_custom_page", key, `Created page "${label}"`);
+  return { page: newPage, pages: nextPages };
+}
+async function updateCustomPageMetaAdmin(keyInput, patch, actorEmail, actorUid) {
+  const key = slugifyCustomPageKey(keyInput);
+  const pages = await getCustomPagesRegistry();
+  const idx = pages.findIndex((p) => p.key === key);
+  if (idx === -1) {
+    throw new Error("Custom page not found.");
+  }
+  const cur = pages[idx];
+  const updated = {
+    ...cur,
+    label: typeof patch.label === "string" && patch.label.trim() ? patch.label.trim().slice(0, 40) : cur.label,
+    title: typeof patch.title === "string" && patch.title.trim() ? patch.title.trim().slice(0, 120) : cur.title,
+    subtitle: typeof patch.subtitle === "string" ? patch.subtitle.trim().slice(0, 300) : cur.subtitle,
+    showInNav: typeof patch.showInNav === "boolean" ? patch.showInNav : cur.showInNav,
+    showInFooter: typeof patch.showInFooter === "boolean" ? patch.showInFooter : cur.showInFooter
+  };
+  const nextPages = [...pages];
+  nextPages[idx] = updated;
+  await db.insert(siteSections).values({
+    key: CUSTOM_PAGES_REGISTRY_KEY,
+    data: { pages: nextPages },
+    updatedBy: actorEmail,
+    updatedAt: /* @__PURE__ */ new Date()
+  }).onConflictDoUpdate({
+    target: siteSections.key,
+    set: {
+      data: { pages: nextPages },
+      updatedBy: actorEmail,
+      updatedAt: /* @__PURE__ */ new Date()
+    }
+  });
+  await logAuditEvent(actorEmail, actorUid, "update_custom_page", key, `Updated meta for "${updated.label}"`);
+  return { page: updated, pages: nextPages };
+}
+async function deleteCustomPageAdmin(keyInput, actorEmail, actorUid) {
+  const key = slugifyCustomPageKey(keyInput);
+  const pages = await getCustomPagesRegistry();
+  const nextPages = pages.filter((p) => p.key !== key);
+  if (nextPages.length === pages.length) {
+    throw new Error("Custom page not found.");
+  }
+  await db.insert(siteSections).values({
+    key: CUSTOM_PAGES_REGISTRY_KEY,
+    data: { pages: nextPages },
+    updatedBy: actorEmail,
+    updatedAt: /* @__PURE__ */ new Date()
+  }).onConflictDoUpdate({
+    target: siteSections.key,
+    set: {
+      data: { pages: nextPages },
+      updatedBy: actorEmail,
+      updatedAt: /* @__PURE__ */ new Date()
+    }
+  });
+  await db.delete(siteSections).where(eq(siteSections.key, key));
+  const allUsers = await db.select().from(users);
+  for (const u of allUsers) {
+    if (u.role === "super_admin") continue;
+    if (Array.isArray(u.allowedPages) && u.allowedPages.includes(key)) {
+      const cleaned = u.allowedPages.filter((pk) => pk !== key);
+      await db.update(users).set({ allowedPages: cleaned, updatedAt: /* @__PURE__ */ new Date() }).where(eq(users.id, u.id));
+    }
+  }
+  await logAuditEvent(actorEmail, actorUid, "delete_custom_page", key, "Deleted custom page");
+  return nextPages;
 }
 async function getMyAccessRequest(uid) {
   const rows = await db.select({
@@ -810,7 +985,8 @@ async function listAccessRequests() {
   }).from(accessRequests).orderBy(desc(accessRequests.updatedAt)).limit(100);
 }
 async function approveAccessRequest(requestId, allowedPagesInput, actorEmail, actorUid) {
-  const allowedPages = sanitizeAllowedPages(allowedPagesInput);
+  const validKeys = await getValidSectionKeys();
+  const allowedPages = sanitizeAllowedPages(allowedPagesInput, validKeys);
   if (allowedPages.length === 0) {
     throw new Error("Select at least one page before approving access.");
   }
@@ -900,7 +1076,7 @@ var QrSigningConfigError = class extends Error {
   }
 };
 function getQrSigningSecret() {
-  const configured = (process.env["QR_HMAC_SECRET"] || process.env["QR_SIGNING_SECRET"] || "").trim();
+  const configured = (process.env["QR_HMAC_SECRET"] || "").trim() || (process.env["QR_SIGNING_SECRET"] || "").trim();
   if (!configured) {
     throw new QrSigningConfigError();
   }
@@ -1135,16 +1311,20 @@ async function sendEventTicketEmail(params) {
   const name = params.participantName.trim();
   const institution = params.institutionName.trim();
   const ticketId = params.ticketId.trim().toUpperCase();
+  const passLabel = (params.passLabel || "OFFICIAL ENTRY PASS").trim();
+  const teamMembers = (params.teamMembers || "").trim();
   const segmentsText = params.segments.length > 0 ? params.segments.join(", ") : "9th NAF General Pass";
   const paidStr = typeof params.totalPaid === "number" && params.totalPaid > 0 ? `TK ${params.totalPaid}` : "Verified";
-  const subject = `Your Official 9th NAF 2027 Entry Pass (${ticketId})`;
+  const subject = `Your 9th NAF 2027 ${passLabel} (${ticketId})`;
   const textBody = [
     `Dear ${name},`,
     "",
-    "Your 9th National Adventure Festival 2027 registration has been confirmed.",
+    `Your 9th National Adventure Festival 2027 ${passLabel} has been confirmed.`,
     "",
     `Participant Name: ${name}`,
     `Institution: ${institution}`,
+    `Pass Type: ${passLabel}`,
+    ...teamMembers ? [`Team Roster: ${teamMembers}`] : [],
     `Confirmed Segment(s): ${segmentsText}`,
     `Ticket Reference: ${ticketId}`,
     `Payment Status: ${paidStr}`,
@@ -1155,15 +1335,17 @@ async function sendEventTicketEmail(params) {
     "Notre Dame Outward Bound Adventure Club (NDOBAC)"
   ].join("\n");
   const htmlBody = sharedEmailShell(
-    "Official Event Entry Pass",
+    passLabel,
     `Registration Confirmed: ${name}`,
     `
       <p style="margin:0 0 14px;font-size:14.5px;line-height:1.6;color:#f3ebdf">
-        Your registration for the <strong>9th National Adventure Festival 2027</strong> is verified and your unified gate pass is ready.
+        Your registration for the <strong>9th National Adventure Festival 2027</strong> is verified and your <strong>${escapeHtml(passLabel)}</strong> is ready.
       </p>
       <div style="padding:14px 16px;background:rgba(255,255,255,0.04);border:1px solid rgba(244,199,106,0.3);border-radius:10px;font-size:13px;line-height:1.7">
+        <div><strong style="color:#f4c76a">Pass Type:</strong> ${escapeHtml(passLabel)}</div>
         <div><strong style="color:#f4c76a">Participant:</strong> ${escapeHtml(name)}</div>
         <div><strong style="color:#f4c76a">Institution:</strong> ${escapeHtml(institution)}</div>
+        ${teamMembers ? `<div><strong style="color:#f4c76a">Team Roster:</strong> ${escapeHtml(teamMembers)}</div>` : ""}
         <div><strong style="color:#f4c76a">Segment(s):</strong> ${escapeHtml(segmentsText)}</div>
         <div><strong style="color:#f4c76a">Ticket Reference:</strong> <span style="font-family:ui-monospace,monospace;font-weight:700;color:#ffffff">${escapeHtml(ticketId)}</span></div>
         <div><strong style="color:#f4c76a">Status:</strong> ${escapeHtml(paidStr)}</div>
@@ -1298,6 +1480,7 @@ function sanitizeDriveFileId(raw) {
   if (!trimmed) return "";
   return DRIVE_FILE_ID_REGEX.test(trimmed) ? trimmed : "";
 }
+var BLOCKED_URL_HOSTS = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[::1\]|::1$|metadata\.google\.internal$)/i;
 function validateSafeHttpsUrl(raw, fieldName = "URL") {
   const trimmed = String(raw || "").trim();
   if (!trimmed) {
@@ -1312,8 +1495,8 @@ function validateSafeHttpsUrl(raw, fieldName = "URL") {
   } catch {
     throw new Error(`Please enter a valid https:// ${fieldName}.`);
   }
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
-    throw new Error(`Only secure https:// links are allowed for ${fieldName}.`);
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || !parsed.hostname || BLOCKED_URL_HOSTS.test(parsed.hostname.toLowerCase()) || parsed.hostname.toLowerCase().endsWith(".local") || parsed.hostname.toLowerCase().endsWith(".internal")) {
+    throw new Error(`Only secure public https:// links are allowed for ${fieldName}.`);
   }
   return parsed.toString().slice(0, 1e3);
 }
@@ -1390,6 +1573,33 @@ function sanitizeMimeType(raw, fallback = "application/octet-stream") {
     return fallback;
   }
   return clean.slice(0, 120);
+}
+var DISALLOWED_UPLOAD_MIMES = /* @__PURE__ */ new Set([
+  "image/svg+xml",
+  "text/html",
+  "application/xhtml+xml",
+  "application/javascript",
+  "text/javascript",
+  "application/x-msdownload",
+  "application/x-sh",
+  "text/x-shellscript"
+]);
+function assertSafeUploadMimeType(uploadType, mimeType) {
+  const clean = sanitizeMimeType(mimeType, "application/octet-stream");
+  if (DISALLOWED_UPLOAD_MIMES.has(clean) || clean.startsWith("text/")) {
+    throw new Error("Unsupported or unsafe file type.");
+  }
+  if (uploadType === "ca") {
+    if (!clean.startsWith("image/")) {
+      throw new Error("CA profile photo must be an image file (JPG, PNG, WEBP, HEIC).");
+    }
+    return clean;
+  }
+  const allowedLensation = clean.startsWith("image/") || clean === "application/pdf" || clean === "application/zip" || clean === "application/x-zip-compressed" || clean === "video/mp4" || clean === "video/quicktime" || clean === "application/octet-stream";
+  if (!allowedLensation) {
+    throw new Error("Lensation uploads only allow image, RAW, PDF, ZIP, or MP4/MOV files.");
+  }
+  return clean;
 }
 function sanitizeFileSize(raw) {
   const num = Number(raw);
@@ -1481,6 +1691,23 @@ async function ensureReferralSchemaReady() {
         await client.query(`ALTER TABLE public.club_member_referrals ENABLE ROW LEVEL SECURITY`).catch(() => {
         });
         await client.query(`ALTER TABLE public.referral_point_ledger ENABLE ROW LEVEL SECURITY`).catch(() => {
+        });
+        await client.query(`
+          DO $$
+          DECLARE r text;
+          BEGIN
+            REVOKE ALL ON TABLE public.referral_points_settings FROM PUBLIC;
+            REVOKE ALL ON TABLE public.club_member_referrals FROM PUBLIC;
+            REVOKE ALL ON TABLE public.referral_point_ledger FROM PUBLIC;
+            FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+              IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+                EXECUTE format('REVOKE ALL ON TABLE public.referral_points_settings FROM %I;', r);
+                EXECUTE format('REVOKE ALL ON TABLE public.club_member_referrals FROM %I;', r);
+                EXECUTE format('REVOKE ALL ON TABLE public.referral_point_ledger FROM %I;', r);
+              END IF;
+            END LOOP;
+          END $$;
+        `).catch(() => {
         });
       } finally {
         client.release();
@@ -2027,18 +2254,48 @@ function isLensationSegment(segmentTitle, segmentId = "") {
   const b = segmentId.trim().toLowerCase();
   return a.includes("lensation") || b.includes("lensation");
 }
+var KNOWN_TEAM_SEGMENT_RE = /\b(futsal|blitzball|bingo|tic[\s-]?tac[\s-]?toe)\b/i;
+function classifyRegistrationPassGroup(reg) {
+  const cat = (reg.segmentCategory || "").trim().toUpperCase();
+  const title = (reg.segmentTitle || "").trim();
+  const id = (reg.segmentId || "").trim();
+  const combined = `${id} ${title}`;
+  if (cat === "SIGNATURE" || /la[\s-]?signora|signature/i.test(combined)) {
+    return {
+      passType: "signature",
+      groupKey: `signature:${reg.regId}`,
+      passLabel: "SIGNATURE PASS"
+    };
+  }
+  const hasTeamMembers = (reg.teamMembers || "").trim().length > 0;
+  if (cat === "TEAM" || hasTeamMembers || KNOWN_TEAM_SEGMENT_RE.test(combined)) {
+    return {
+      passType: "team",
+      groupKey: `team:${reg.regId}`,
+      passLabel: "TEAM PASS"
+    };
+  }
+  return {
+    passType: "solo",
+    groupKey: "solo",
+    passLabel: "SOLO UNIFIED PASS"
+  };
+}
+function maskEmailAddress(email) {
+  const trimmed = (email || "").trim().toLowerCase();
+  const at = trimmed.indexOf("@");
+  if (at <= 0) return "verified-pass@ndobac.org";
+  const local = trimmed.slice(0, at);
+  const domain = trimmed.slice(at + 1);
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}${"*".repeat(Math.max(3, local.length - visible.length))}@${domain}`;
+}
+function formatIssuedDate(date2) {
+  const d = date2 instanceof Date && !Number.isNaN(date2.getTime()) ? date2 : /* @__PURE__ */ new Date();
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}
 function validateDriveUrl(raw) {
-  const trimmed = raw.trim();
-  let parsed;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    throw new Error("Please enter a valid https:// Google Drive or file link.");
-  }
-  if (parsed.protocol !== "https:") {
-    throw new Error("Only secure https:// links are allowed.");
-  }
-  return parsed.toString().slice(0, 500);
+  return validateSafeHttpsUrl(raw, "Google Drive or file link").slice(0, 500);
 }
 function sanitizeFileName(raw) {
   const base = raw.replace(/[\r\n"/\\<>:|?*]+/g, "_").trim();
@@ -2058,9 +2315,33 @@ function formatSubmissionMeta(row) {
     createdAt: row.createdAt.toISOString()
   };
 }
+async function allocateUniqueTicketId(values, segmentTitle) {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const candidateTicketId = generateUnifiedTicketId(segmentTitle);
+    try {
+      await db.insert(participants).values({
+        ...values,
+        ticketId: candidateTicketId
+      });
+      return candidateTicketId;
+    } catch (err) {
+      const pgCode = err?.code || err?.cause?.code;
+      if (pgCode === "23505" && attempt < 11) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error("Could not allocate a unique ticket ID.");
+}
 async function syncUnifiedParticipantPass(ownerUid) {
+  const map = await syncParticipantPasses(ownerUid);
+  return map.primaryTicketId;
+}
+async function syncParticipantPasses(ownerUid) {
   await ensureTicketSecurityColumns();
   const userRegs = await db.select().from(naf9Registrations).where(eq3(naf9Registrations.ownerUid, ownerUid)).orderBy(desc3(naf9Registrations.createdAt));
+  const regTicketMap = /* @__PURE__ */ new Map();
   const verifiedRegs = userRegs.filter((r) => r.status === "verified");
   if (verifiedRegs.length === 0) {
     await db.update(participants).set({
@@ -2068,37 +2349,78 @@ async function syncUnifiedParticipantPass(ownerUid) {
       segments: [],
       updatedAt: /* @__PURE__ */ new Date()
     }).where(and2(eq3(participants.ownerUid, ownerUid), ne(participants.status, "checked_in")));
-    return null;
+    return { primaryTicketId: null, regTicketMap };
   }
-  const primary = verifiedRegs[0];
-  const uniqueSegments = [...new Set(verifiedRegs.map((r) => r.segmentTitle))];
-  let ticketId = verifiedRegs.find((r) => r.ticketId)?.ticketId || userRegs.find((r) => r.ticketId)?.ticketId || null;
-  if (!ticketId) {
-    const existingPass = await db.select({ ticketId: participants.ticketId }).from(participants).where(eq3(participants.ownerUid, ownerUid)).limit(1);
-    ticketId = existingPass[0]?.ticketId || null;
+  const groupOrder = [];
+  const groupByKey = /* @__PURE__ */ new Map();
+  for (const r of verifiedRegs) {
+    const spec = classifyRegistrationPassGroup(r);
+    let bucket = groupByKey.get(spec.groupKey);
+    if (!bucket) {
+      bucket = { spec, regs: [] };
+      groupByKey.set(spec.groupKey, bucket);
+      groupOrder.push(bucket);
+    }
+    bucket.regs.push(r);
   }
-  if (ticketId) {
-    const [existingPart] = await db.select().from(participants).where(eq3(participants.ticketId, ticketId)).limit(1);
-    if (existingPart) {
-      await db.update(participants).set({
-        ownerUid,
-        participantName: primary.participantName,
-        institutionName: primary.institutionName,
-        classBatch: primary.classBatch,
-        email: primary.ownerEmail,
-        phone: primary.phone,
-        segments: uniqueSegments,
-        paymentMethod: primary.paymentMethod,
-        trxId: primary.trxId,
-        teamMembers: primary.teamMembers,
-        qrJti: existingPart.qrJti || generateQrJti(),
-        qrRevoked: false,
-        status: existingPart.status === "checked_in" ? "checked_in" : "verified",
-        updatedAt: /* @__PURE__ */ new Date()
-      }).where(eq3(participants.id, existingPart.id));
-    } else {
-      await db.insert(participants).values({
-        ticketId,
+  const rank = { solo: 0, signature: 1, team: 2 };
+  groupOrder.sort((a, b) => rank[a.spec.passType] - rank[b.spec.passType]);
+  const existingPasses = await db.select().from(participants).where(eq3(participants.ownerUid, ownerUid));
+  const passByTicketId = new Map(existingPasses.map((p) => [p.ticketId, p]));
+  const claimedTicketIds = /* @__PURE__ */ new Set();
+  const activeGroupTicketIds = [];
+  const assignedTickets = /* @__PURE__ */ new Map();
+  for (const g of groupOrder) {
+    let chosenTicketId = null;
+    for (const r of g.regs) {
+      if (r.ticketId && !claimedTicketIds.has(r.ticketId)) {
+        chosenTicketId = r.ticketId;
+        claimedTicketIds.add(r.ticketId);
+        break;
+      }
+    }
+    if (!chosenTicketId && g.spec.passType === "solo") {
+      const unclaimed = existingPasses.find((p) => !claimedTicketIds.has(p.ticketId));
+      if (unclaimed) {
+        chosenTicketId = unclaimed.ticketId;
+        claimedTicketIds.add(unclaimed.ticketId);
+      }
+    }
+    assignedTickets.set(g.spec.groupKey, chosenTicketId);
+  }
+  for (const g of groupOrder) {
+    const tId = assignedTickets.get(g.spec.groupKey);
+    if (!tId) continue;
+    const existingPart = passByTicketId.get(tId);
+    if (!existingPart) continue;
+    const primary = g.regs[0];
+    const uniqueSegments = [...new Set(g.regs.map((r) => r.segmentTitle))];
+    const ownsRegId = g.regs.some((r) => r.regId === existingPart.regId);
+    const nextRegId = ownsRegId ? existingPart.regId : primary.regId;
+    await db.update(participants).set({
+      ownerUid,
+      regId: nextRegId,
+      participantName: primary.participantName,
+      institutionName: primary.institutionName,
+      classBatch: primary.classBatch,
+      email: primary.ownerEmail,
+      phone: primary.phone,
+      segments: uniqueSegments,
+      paymentMethod: primary.paymentMethod,
+      trxId: primary.trxId,
+      teamMembers: g.spec.passType === "solo" ? "" : primary.teamMembers,
+      qrJti: existingPart.qrJti || generateQrJti(),
+      qrRevoked: false,
+      status: existingPart.status === "checked_in" ? "checked_in" : "verified",
+      updatedAt: /* @__PURE__ */ new Date()
+    }).where(eq3(participants.id, existingPart.id));
+  }
+  for (const g of groupOrder) {
+    const primary = g.regs[0];
+    const uniqueSegments = [...new Set(g.regs.map((r) => r.segmentTitle))];
+    let tId = assignedTickets.get(g.spec.groupKey) || null;
+    if (!tId || !passByTicketId.has(tId)) {
+      const insertVals = {
         regId: primary.regId,
         ownerUid,
         participantName: primary.participantName,
@@ -2109,52 +2431,34 @@ async function syncUnifiedParticipantPass(ownerUid) {
         segments: uniqueSegments,
         paymentMethod: primary.paymentMethod,
         trxId: primary.trxId,
-        teamMembers: primary.teamMembers,
+        teamMembers: g.spec.passType === "solo" ? "" : primary.teamMembers,
         qrJti: generateQrJti(),
         qrRevoked: false,
         status: "verified"
-      });
-    }
-  } else {
-    let insertedTicket = null;
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const candidateTicketId = generateUnifiedTicketId(primary.segmentTitle);
-      try {
-        await db.insert(participants).values({
-          ticketId: candidateTicketId,
-          regId: primary.regId,
-          ownerUid,
-          participantName: primary.participantName,
-          institutionName: primary.institutionName,
-          classBatch: primary.classBatch,
-          email: primary.ownerEmail,
-          phone: primary.phone,
-          segments: uniqueSegments,
-          paymentMethod: primary.paymentMethod,
-          trxId: primary.trxId,
-          teamMembers: primary.teamMembers,
-          qrJti: generateQrJti(),
-          qrRevoked: false,
-          status: "verified"
-        });
-        insertedTicket = candidateTicketId;
-        break;
-      } catch (err) {
-        const pgCode = err?.code || err?.cause?.code;
-        if (pgCode === "23505" && attempt < 9) {
-          continue;
-        }
-        throw err;
+      };
+      if (tId && !passByTicketId.has(tId)) {
+        await db.insert(participants).values({ ...insertVals, ticketId: tId });
+      } else {
+        tId = await allocateUniqueTicketId(insertVals, primary.segmentTitle);
       }
+      assignedTickets.set(g.spec.groupKey, tId);
     }
-    if (!insertedTicket) {
-      throw new Error("Could not allocate a unique ticket ID.");
+    activeGroupTicketIds.push(tId);
+    const groupRegIds = g.regs.map((r) => r.id);
+    for (const id of groupRegIds) {
+      regTicketMap.set(id, tId);
     }
-    ticketId = insertedTicket;
+    await db.update(naf9Registrations).set({ ticketId: tId, updatedAt: /* @__PURE__ */ new Date() }).where(inArray(naf9Registrations.id, groupRegIds));
   }
-  const verifiedIds = verifiedRegs.map((r) => r.id);
-  await db.update(naf9Registrations).set({ ticketId, updatedAt: /* @__PURE__ */ new Date() }).where(inArray(naf9Registrations.id, verifiedIds));
-  return ticketId;
+  for (const oldPass of existingPasses) {
+    if (!activeGroupTicketIds.includes(oldPass.ticketId) && oldPass.status !== "checked_in") {
+      await db.update(participants).set({ status: "cancelled", segments: [], updatedAt: /* @__PURE__ */ new Date() }).where(eq3(participants.id, oldPass.id));
+    }
+  }
+  return {
+    primaryTicketId: activeGroupTicketIds[0] ?? null,
+    regTicketMap
+  };
 }
 var inFlightTicketEmails = /* @__PURE__ */ new Set();
 async function dispatchEventTicketEmail(ticketId, options = {}) {
@@ -2178,13 +2482,16 @@ async function dispatchEventTicketEmail(ticketId, options = {}) {
     qrJti = generateQrJti();
     await db.update(participants).set({ qrJti, updatedAt: /* @__PURE__ */ new Date() }).where(eq3(participants.id, part.id));
   }
-  const verifiedRegs = part.ownerUid ? await db.select().from(naf9Registrations).where(and2(eq3(naf9Registrations.ownerUid, part.ownerUid), eq3(naf9Registrations.status, "verified"))) : [];
-  const toEmail = (part.email || verifiedRegs[0]?.ownerEmail || "").trim().toLowerCase();
+  const ticketRegs = await db.select().from(naf9Registrations).where(and2(eq3(naf9Registrations.ticketId, part.ticketId), eq3(naf9Registrations.status, "verified")));
+  const toEmail = (part.email || ticketRegs[0]?.ownerEmail || "").trim().toLowerCase();
   if (!toEmail) {
     return { emailSent: false, emailError: "No participant email address on file." };
   }
-  const totalPaid = verifiedRegs.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
-  const segments = Array.isArray(part.segments) && part.segments.length > 0 ? part.segments : [...new Set(verifiedRegs.map((r) => r.segmentTitle).filter(Boolean))];
+  const totalPaid = ticketRegs.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const segments = ticketRegs.length > 0 ? [...new Set(ticketRegs.map((r) => r.segmentTitle).filter(Boolean))] : Array.isArray(part.segments) ? part.segments : [];
+  const passSpec = ticketRegs[0] ? classifyRegistrationPassGroup(ticketRegs[0]) : null;
+  const passLabel = passSpec?.passLabel || "OFFICIAL ENTRY PASS";
+  const teamMembers = passSpec?.passType === "solo" ? "" : (part.teamMembers || ticketRegs[0]?.teamMembers || "").trim();
   inFlightTicketEmails.add(cleanTicketId);
   let mailResult;
   try {
@@ -2201,6 +2508,8 @@ async function dispatchEventTicketEmail(ticketId, options = {}) {
       institutionName: part.institutionName,
       segments,
       ticketId: part.ticketId,
+      passLabel,
+      teamMembers,
       totalPaid,
       qrPngBuffer
     });
@@ -2437,15 +2746,93 @@ function mapPgUniqueError(err) {
   }
   throw err;
 }
+var DEFAULT_NAF9_SEGMENT_CATALOG = [
+  { id: "pin-point-on-map", title: "Pin Point on Map", category: "SOLO", fee: 200 },
+  { id: "survival-saga", title: "Survival Saga", category: "SOLO", fee: 200 },
+  { id: "glyph-matrix", title: "Glyph Matrix", category: "SOLO", fee: 200 },
+  { id: "obstacle-ground", title: "Obstacle Ground", category: "SOLO", fee: 300 },
+  { id: "tetris", title: "Tetris", category: "SOLO", fee: 150 },
+  { id: "lensation", title: "Lensation", category: "SOLO", fee: 200 },
+  { id: "operation-la-signora", title: "Operation: La Signora", category: "SIGNATURE", fee: 300 },
+  { id: "bingo", title: "Bingo", category: "TEAM", fee: 300 },
+  { id: "tic-tac-toe", title: "Tic Tac Toe", category: "TEAM", fee: 300 },
+  { id: "futsal", title: "Futsal", category: "SLOT LIMITED", fee: 1e3 },
+  { id: "blitzball", title: "Blitzball", category: "SLOT LIMITED", fee: 400 },
+  { id: "pacman", title: "Pacman", category: "SLOT LIMITED", fee: 150 }
+];
+async function resolveAuthoritativeSegment(rawSegmentId, rawSegmentTitle) {
+  const idClean = rawSegmentId.trim().toLowerCase();
+  const titleClean = rawSegmentTitle.trim().toLowerCase();
+  let catalog = [...DEFAULT_NAF9_SEGMENT_CATALOG];
+  try {
+    const [row] = await db.select({ data: siteSections.data }).from(siteSections).where(eq3(siteSections.key, "naf-9")).limit(1);
+    const rawSegs = row?.data && typeof row.data === "object" && Array.isArray(row.data["segments"]) ? row.data["segments"] : [];
+    const parsed = [];
+    for (const item of rawSegs) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item;
+      const id = typeof rec["id"] === "string" ? rec["id"].trim() : "";
+      const title = typeof rec["title"] === "string" ? rec["title"].trim() : "";
+      const category = typeof rec["category"] === "string" ? rec["category"].trim().toUpperCase() : "INDOOR";
+      const feeNum = Number(rec["fee"]);
+      if (id && title && Number.isFinite(feeNum) && feeNum >= 0) {
+        parsed.push({
+          id: id.slice(0, 60),
+          title: title.slice(0, 80),
+          category: (category || "INDOOR").slice(0, 20),
+          fee: Math.max(0, Math.min(5e4, Math.round(feeNum)))
+        });
+      }
+    }
+    if (parsed.length > 0) {
+      catalog = parsed;
+    }
+  } catch {
+  }
+  const matched = catalog.find(
+    (s) => idClean && s.id.toLowerCase() === idClean || titleClean && s.title.toLowerCase() === titleClean
+  );
+  if (!matched) {
+    throw new Error("Selected segment is not available for registration.");
+  }
+  return matched;
+}
 async function createNaf9Registration(ownerUid, ownerEmail, input) {
   await ensureReferralSchemaReady();
   const participantName = input.participantName.trim().slice(0, 120);
   const institutionName = input.institutionName.trim().slice(0, 160);
-  const segmentTitle = input.segmentTitle.trim().slice(0, 80);
-  const segmentId = input.segmentId.trim().slice(0, 60) || segmentTitle.toLowerCase().replace(/\s+/g, "-");
-  const amount = Math.max(0, Math.min(5e4, Math.round(Number(input.amount) || 0)));
-  if (!participantName || !institutionName || !segmentTitle) {
-    throw new Error("Participant name, institution, and segment are required.");
+  const classBatch = (input.classBatch || "").trim().slice(0, 40);
+  const phone = (input.phone || "").trim().slice(0, 40);
+  if (!participantName || !institutionName) {
+    throw new Error("Participant name and institution are required.");
+  }
+  if (!phone || phone.replace(/\D/g, "").length < 6) {
+    throw new Error("Please enter a valid contact phone number.");
+  }
+  const authSeg = await resolveAuthoritativeSegment(input.segmentId || "", input.segmentTitle || "");
+  const segmentId = authSeg.id;
+  const segmentTitle = authSeg.title;
+  const segmentCategory = authSeg.category;
+  const amount = authSeg.fee;
+  const existingActiveForUser = await db.select({
+    id: naf9Registrations.id,
+    status: naf9Registrations.status,
+    participantName: naf9Registrations.participantName
+  }).from(naf9Registrations).where(
+    and2(
+      eq3(naf9Registrations.ownerUid, ownerUid),
+      eq3(naf9Registrations.segmentId, segmentId),
+      inArray(naf9Registrations.status, ["pending", "verified"])
+    )
+  ).limit(10);
+  if (amount === 0 && existingActiveForUser.length > 0) {
+    throw new Error(`You already have an active registration for ${segmentTitle}.`);
+  }
+  const normalizedApplicant = participantName.toLowerCase();
+  if (existingActiveForUser.some(
+    (row) => row.status === "pending" && row.participantName.trim().toLowerCase() === normalizedApplicant
+  )) {
+    throw new Error(`A pending registration for ${segmentTitle} under ${participantName} already exists.`);
   }
   const verifiedPay = await validatePaymentInput(
     input.paymentMethod || "bKash",
@@ -2465,11 +2852,11 @@ async function createNaf9Registration(ownerUid, ownerEmail, input) {
       ownerEmail: ownerEmail.trim().toLowerCase().slice(0, 160),
       participantName,
       institutionName,
-      classBatch: (input.classBatch || "").trim().slice(0, 40),
-      phone: (input.phone || "").trim().slice(0, 40),
+      classBatch,
+      phone,
       segmentId,
       segmentTitle,
-      segmentCategory: (input.segmentCategory || "INDOOR").trim().toUpperCase().slice(0, 20),
+      segmentCategory,
       amount,
       paymentMethod: verifiedPay.methodName,
       senderNumber: verifiedPay.senderNumber,
@@ -2511,57 +2898,107 @@ async function getMyNaf9PortalData(ownerUid) {
     subsByReg.set(s.registrationId, arr);
   }
   const verifiedRegs = regs.filter((r) => r.status === "verified");
-  let ticket = null;
+  let activeRegs = regs;
+  const tickets = [];
   if (verifiedRegs.length > 0) {
-    let ticketId = verifiedRegs.find((r) => r.ticketId)?.ticketId || null;
-    if (!ticketId) {
-      ticketId = await syncUnifiedParticipantPass(ownerUid);
+    const seenTicketGroups = /* @__PURE__ */ new Map();
+    let needsResync = false;
+    for (const r of verifiedRegs) {
+      if (!r.ticketId) {
+        needsResync = true;
+        break;
+      }
+      const g = classifyRegistrationPassGroup(r);
+      const prevGroup = seenTicketGroups.get(r.ticketId);
+      if (prevGroup && prevGroup !== g.groupKey) {
+        needsResync = true;
+        break;
+      }
+      seenTicketGroups.set(r.ticketId, g.groupKey);
     }
-    if (ticketId) {
-      const [part] = await db.select().from(participants).where(eq3(participants.ticketId, ticketId)).limit(1);
-      const primary = verifiedRegs[0];
-      ticket = {
+    if (needsResync) {
+      await syncParticipantPasses(ownerUid);
+      activeRegs = await db.select().from(naf9Registrations).where(eq3(naf9Registrations.ownerUid, ownerUid)).orderBy(desc3(naf9Registrations.createdAt));
+    }
+    const activeVerified = activeRegs.filter((r) => r.status === "verified" && r.ticketId);
+    const byGroup = /* @__PURE__ */ new Map();
+    for (const r of activeVerified) {
+      const spec = classifyRegistrationPassGroup(r);
+      const existing = byGroup.get(spec.groupKey);
+      if (existing) {
+        existing.regs.push(r);
+      } else {
+        byGroup.set(spec.groupKey, { spec, regs: [r] });
+      }
+    }
+    const allTicketIds = [...new Set(activeVerified.map((r) => r.ticketId).filter(Boolean))];
+    const partRows = allTicketIds.length > 0 ? await db.select().from(participants).where(inArray(participants.ticketId, allTicketIds)) : [];
+    const partMap = new Map(partRows.map((p) => [p.ticketId, p]));
+    const rank = { solo: 0, signature: 1, team: 2 };
+    const orderedGroups = [...byGroup.values()].sort(
+      (a, b) => rank[a.spec.passType] - rank[b.spec.passType]
+    );
+    for (const g of orderedGroups) {
+      const primary = g.regs[0];
+      const ticketId = primary.ticketId;
+      const part = partMap.get(ticketId);
+      const accessTier = g.spec.passType === "signature" ? "Signature Flagship \xB7 VIP" : g.spec.passType === "team" ? `Team Pass \xB7 ${primary.segmentTitle}`.slice(0, 28) : "Day 1 & 2 \xB7 All Solo";
+      tickets.push({
         ticketId,
+        passType: g.spec.passType,
+        passLabel: g.spec.passLabel,
+        accessTier,
         participantName: primary.participantName,
         institutionName: primary.institutionName,
         classBatch: primary.classBatch,
-        totalPaid: verifiedRegs.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
-        verifiedSegments: verifiedRegs.map((r) => ({
+        maskedEmail: maskEmailAddress(primary.ownerEmail),
+        teamMembers: g.spec.passType === "solo" ? "" : (primary.teamMembers || "").trim(),
+        issuedDate: formatIssuedDate(part?.createdAt || primary.verifiedAt || primary.createdAt),
+        totalPaid: g.regs.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
+        verifiedSegments: g.regs.map((r) => ({
           title: r.segmentTitle,
           category: r.segmentCategory,
-          amount: r.amount
+          amount: r.amount,
+          regId: r.regId,
+          segmentId: r.segmentId
         })),
         checkedIn: part?.status === "checked_in",
         scannedAt: part?.scannedAt ? part.scannedAt.toISOString() : null,
         scannedBy: part?.scannedBy ?? null
-      };
+      });
     }
   }
   return {
-    ticket,
-    registrations: regs.map((r) => ({
-      id: r.id,
-      regId: r.regId,
-      participantName: r.participantName,
-      institutionName: r.institutionName,
-      classBatch: r.classBatch,
-      phone: r.phone,
-      segmentId: r.segmentId,
-      segmentTitle: r.segmentTitle,
-      segmentCategory: r.segmentCategory,
-      amount: r.amount,
-      paymentMethod: r.paymentMethod,
-      senderNumber: r.senderNumber,
-      trxId: r.trxId,
-      teamMembers: r.teamMembers,
-      status: r.status,
-      rejectionReason: r.rejectionReason,
-      ticketId: r.ticketId,
-      isLensation: isLensationSegment(r.segmentTitle, r.segmentId),
-      submissions: subsByReg.get(r.id) || [],
-      createdAt: r.createdAt.toISOString(),
-      updatedAt: r.updatedAt.toISOString()
-    }))
+    ticket: tickets[0] ?? null,
+    tickets,
+    registrations: activeRegs.map((r) => {
+      const passSpec = classifyRegistrationPassGroup(r);
+      return {
+        id: r.id,
+        regId: r.regId,
+        participantName: r.participantName,
+        institutionName: r.institutionName,
+        classBatch: r.classBatch,
+        phone: r.phone,
+        segmentId: r.segmentId,
+        segmentTitle: r.segmentTitle,
+        segmentCategory: r.segmentCategory,
+        passType: passSpec.passType,
+        passLabel: passSpec.passLabel,
+        amount: r.amount,
+        paymentMethod: r.paymentMethod,
+        senderNumber: r.senderNumber,
+        trxId: r.trxId,
+        teamMembers: r.teamMembers,
+        status: r.status,
+        rejectionReason: r.rejectionReason,
+        ticketId: r.ticketId,
+        isLensation: isLensationSegment(r.segmentTitle, r.segmentId),
+        submissions: subsByReg.get(r.id) || [],
+        createdAt: r.createdAt.toISOString(),
+        updatedAt: r.updatedAt.toISOString()
+      };
+    })
   };
 }
 async function resubmitNaf9Payment(ownerUid, regDbId, paymentMethod, senderNumber, trxId) {
@@ -2637,7 +3074,7 @@ async function addNaf9DriveSubmission(ownerUid, regDbId, input) {
     fileUrl: validateDriveUrl(String(payload.driveUrl || "")),
     directViewUrl: validateDriveUrl(String(payload.driveUrl || ""))
   };
-  const fileMime = payload.mimeType ? sanitizeMimeType(payload.mimeType, "application/octet-stream") : "text/uri-list";
+  const fileMime = payload.mimeType ? assertSafeUploadMimeType("lensation", sanitizeMimeType(payload.mimeType, "application/octet-stream")) : "text/uri-list";
   const fileSize = sanitizeFileSize(payload.fileSize);
   const rawName = String(payload.fileName || "").trim();
   const fileName = rawName ? sanitizeStoredFileName(rawName, "Lensation Entry") : hasRichMeta ? buildStandardizedFileName({
@@ -2823,7 +3260,8 @@ async function verifyRegistrationPayment(regDbId, actorEmail, actorUid) {
     return { reg: reg2, refAward: refAward2 };
   });
   const { reg, refAward } = txResult;
-  const ticketId = await syncUnifiedParticipantPass(reg.ownerUid);
+  const passSync = await syncParticipantPasses(reg.ownerUid);
+  const ticketId = passSync.regTicketMap.get(reg.id) || passSync.primaryTicketId;
   let emailResult = { emailSent: false };
   if (ticketId) {
     emailResult = await dispatchEventTicketEmail(ticketId, { forceResend: false });
@@ -2849,7 +3287,8 @@ async function resendRegistrationTicketEmailAdmin(regDbId, actorEmail, actorUid)
   if (reg.status !== "verified") {
     throw new Error("Payment must be verified before sending the ticket pass email.");
   }
-  const ticketId = reg.ticketId || await syncUnifiedParticipantPass(reg.ownerUid);
+  const passSync = await syncParticipantPasses(reg.ownerUid);
+  const ticketId = passSync.regTicketMap.get(reg.id) || reg.ticketId || passSync.primaryTicketId;
   if (!ticketId) {
     throw new Error("Ticket pass is not ready for this registration.");
   }
@@ -3735,7 +4174,8 @@ var REQUIRED_CA_COLUMNS = [
   "ca_selection_email_sent_at",
   "email_sent_at",
   "selected_by",
-  "selected_at"
+  "selected_at",
+  "rejection_reason"
 ];
 async function ensureCaTableOnConnection(runner) {
   const existsRes = await runner.query(
@@ -3782,6 +4222,7 @@ async function ensureCaTableOnConnection(runner) {
           "referral_count" integer NOT NULL DEFAULT 0,
           "total_points" integer NOT NULL DEFAULT 0,
           "status" text NOT NULL DEFAULT 'submitted' CHECK ("status" IN ('submitted', 'selected', 'rejected')),
+          "rejection_reason" text NOT NULL DEFAULT '',
           "email_sent_at" timestamptz,
           "ca_selection_email_sent_at" timestamptz,
           "selected_by" text,
@@ -3850,6 +4291,7 @@ async function ensureCaTableOnConnection(runner) {
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "ca_selection_email_sent_at" timestamptz;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "selected_by" text;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "selected_at" timestamptz;
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "rejection_reason" text NOT NULL DEFAULT '';
 
           UPDATE "ca_registrations"
             SET "educational_level" = "class_name"
@@ -4051,6 +4493,7 @@ function formatCa(row) {
     photoFileName: row.photoFileName || "",
     photoFileSize: Number(row.photoFileSize) || 0,
     status: row.status,
+    rejectionReason: row.rejectionReason || "",
     emailSentAt: sentTs ? sentTs.toISOString() : null,
     caSelectionEmailSentAt: sentTs ? sentTs.toISOString() : null,
     selectedBy: row.selectedBy ?? null,
@@ -4238,6 +4681,7 @@ var caSummarySelection = {
   photoFileName: caRegistrations.photoFileName,
   photoFileSize: caRegistrations.photoFileSize,
   status: caRegistrations.status,
+  rejectionReason: caRegistrations.rejectionReason,
   emailSentAt: caRegistrations.emailSentAt,
   caSelectionEmailSentAt: caRegistrations.caSelectionEmailSentAt,
   selectedBy: caRegistrations.selectedBy,
@@ -4515,14 +4959,14 @@ async function updateMyCaRegistration(ownerUid, ownerEmail, rawBody) {
     "emailSentAt",
     "ca_selection_email_sent_at",
     "caSelectionEmailSentAt",
-    "custom_answers",
-    "customAnswers",
     "acknowledged_at",
     "acknowledgedAt",
     "referral_count",
     "referralCount",
     "total_points",
-    "totalPoints"
+    "totalPoints",
+    "rejection_reason",
+    "rejectionReason"
   ];
   for (const k of forbiddenKeys) {
     if (Object.prototype.hasOwnProperty.call(rawBody, k) && rawBody[k] !== void 0) {
@@ -4533,9 +4977,7 @@ async function updateMyCaRegistration(ownerUid, ownerEmail, rawBody) {
   if (!existing) {
     throw new Error("No Campus Ambassador application found for your account.");
   }
-  if (existing.status === "rejected") {
-    throw new Error("Rejected applications cannot be edited.");
-  }
+  const wasRejected = existing.status === "rejected";
   const fullName = typeof rawBody["fullName"] === "string" ? cleanShortText(rawBody["fullName"], 120) : existing.fullName;
   const branch = typeof rawBody["branch"] === "string" ? cleanShortText(rawBody["branch"], 120) : existing.branch;
   const rawLevel = typeof rawBody["educationalLevel"] === "string" ? rawBody["educationalLevel"] : typeof rawBody["className"] === "string" ? rawBody["className"] : void 0;
@@ -4611,6 +5053,27 @@ async function updateMyCaRegistration(ownerUid, ownerEmail, rawBody) {
   } else if (!nextPhotoUrl && !nextPhotoDirectUrl && (!nextPhotoData || nextPhotoData.length === 0)) {
     throw new Error("Applicant picture is required.");
   }
+  let nextCustomAnswers = normalizeStoredCustomAnswers(existing.customAnswers);
+  if (rawBody["customAnswers"] && typeof rawBody["customAnswers"] === "object" && !Array.isArray(rawBody["customAnswers"])) {
+    const incoming = rawBody["customAnswers"];
+    const merged = { ...nextCustomAnswers };
+    for (const q of settings.customQuestions) {
+      if (!q.enabled) continue;
+      if (Object.prototype.hasOwnProperty.call(incoming, q.id)) {
+        const rawVal = incoming[q.id];
+        const ans = typeof rawVal === "string" ? rawVal.trim().slice(0, 5e4) : "";
+        if (q.required && !ans) {
+          throw new Error(`${q.label} is required.`);
+        }
+        if (ans) {
+          merged[q.id] = { label: q.label, answer: ans };
+        } else {
+          delete merged[q.id];
+        }
+      }
+    }
+    nextCustomAnswers = merged;
+  }
   const [updated] = await db.update(caRegistrations).set({
     fullName,
     branch,
@@ -4627,6 +5090,7 @@ async function updateMyCaRegistration(ownerUid, ownerEmail, rawBody) {
     estimatedParticipants,
     institutionalClubs,
     extraCurricularActivities,
+    customAnswers: nextCustomAnswers,
     photoData: nextPhotoData,
     photoMime: nextPhotoMime,
     photoFileId: nextPhotoFileId,
@@ -4634,6 +5098,7 @@ async function updateMyCaRegistration(ownerUid, ownerEmail, rawBody) {
     photoDirectUrl: nextPhotoDirectUrl,
     photoFileName: nextPhotoFileName,
     photoFileSize: nextPhotoFileSize,
+    ...wasRejected ? { status: "submitted", rejectionReason: "" } : {},
     updatedAt: /* @__PURE__ */ new Date()
   }).where(eq5(caRegistrations.id, existing.id)).returning(caSummarySelection);
   return formatCa(updated);
@@ -4782,6 +5247,7 @@ async function selectCaRegistrationAdmin(caId, actorEmail, actorUid) {
     if (existing.caCode) {
       const [row] = await tx.update(caRegistrations).set({
         status: "selected",
+        rejectionReason: "",
         selectedBy: existing.selectedBy || actorEmail,
         selectedAt: existing.selectedAt || now,
         updatedAt: now
@@ -4796,6 +5262,7 @@ async function selectCaRegistrationAdmin(caId, actorEmail, actorUid) {
             caCode: candidateCode,
             institutionCode: instCode,
             status: "selected",
+            rejectionReason: "",
             selectedBy: actorEmail,
             selectedAt: now,
             updatedAt: now
@@ -4924,14 +5391,16 @@ async function resendCaSelectionEmailAdmin(caId, actorEmail, actorUid) {
     emailError: mailResult.error
   };
 }
-async function rejectCaRegistrationAdmin(caId, actorEmail, actorUid) {
+async function rejectCaRegistrationAdmin(caId, actorEmail, actorUid, reason) {
   await ensureCaTableReady();
   const [existing] = await db.select(caSummarySelection).from(caRegistrations).where(eq5(caRegistrations.id, caId)).limit(1);
   if (!existing) {
     throw new Error("Campus Ambassador application not found.");
   }
+  const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 600) : "";
   const [updated] = await db.update(caRegistrations).set({
     status: "rejected",
+    rejectionReason: cleanReason,
     updatedAt: /* @__PURE__ */ new Date()
   }).where(eq5(caRegistrations.id, caId)).returning(caSummarySelection);
   await logAuditEvent(
@@ -4939,7 +5408,7 @@ async function rejectCaRegistrationAdmin(caId, actorEmail, actorUid) {
     actorUid,
     "reject_ca",
     updated.caCode || updated.ownerEmail,
-    `Rejected CA application for ${updated.fullName} (${updated.institutionName})`
+    `Rejected CA application for ${updated.fullName} (${updated.institutionName})${cleanReason ? ` \u2014 Reason: ${cleanReason}` : ""}`
   );
   return formatCaForAdmin(updated);
 }
@@ -4962,7 +5431,7 @@ function columnLetters(zeroBasedIndex) {
 function safeCellText(raw) {
   const s = String(raw ?? "");
   if (!s) return "";
-  if (/^[=+\-@\t\r]/.test(s)) {
+  if (/^[\s\u00A0]*[=+\-@\t\r]/.test(s)) {
     return `'${s}`;
   }
   return s;
@@ -5156,6 +5625,16 @@ var state = {
 };
 var activePromise = null;
 var debounceTimer = null;
+var outdatedBackoffUntil = 0;
+var OUTDATED_BACKOFF_MS = 30 * 60 * 1e3;
+var OUTDATED_DEPLOYMENT_MSG = "Deployed Google Apps Script Web App is missing the CA Sheets backup handler. Copy the latest docs/gas-upload-webapp.gs into Apps Script, set CA_BACKUP_SHEET_ID in Script Properties, and deploy a New version.";
+var SHEETS_SCOPE_MISSING_MSG = "Apps Script lacks Google Sheets permission. In Apps Script Editor, copy latest docs/gas-upload-webapp.gs, select authorizeBackupPermissions and click Run -> Review permissions -> Allow, then Deploy -> Manage deployments -> Edit -> New version.";
+function isOutdatedDeploymentError(msg) {
+  return /missing upload authorization token/i.test(msg);
+}
+function isMissingSheetsScopeError(msg) {
+  return /auth\/spreadsheets|SpreadsheetApp\.openById/i.test(msg);
+}
 function isPrivateOrBlockedHost(hostname) {
   const lower = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
   if (!lower) return true;
@@ -5178,6 +5657,14 @@ function isPrivateOrBlockedHost(hostname) {
     }
   }
   return false;
+}
+function sanitizeSheetBackupCell(val) {
+  const s = String(val ?? "");
+  if (!s) return "";
+  if (/^[\s\u00A0]*[=+\-@\t\r]/.test(s)) {
+    return `'${s}`;
+  }
+  return s;
 }
 function getSheetsWebhookConfig() {
   const dedicatedUrl = (process.env["GAS_SHEETS_WEBHOOK_URL"] || "").trim();
@@ -5219,9 +5706,12 @@ function getSheetsBackupStatus() {
     lastRowCount: state.lastRowCount
   };
 }
-function runOneWayCaSheetsBackupSync() {
+function runOneWayCaSheetsBackupSync(options) {
   const cfg = getSheetsWebhookConfig();
   if (!cfg.enabled) {
+    return Promise.resolve(getSheetsBackupStatus());
+  }
+  if (options?.background && Date.now() < outdatedBackoffUntil) {
     return Promise.resolve(getSheetsBackupStatus());
   }
   if (activePromise) return activePromise;
@@ -5232,6 +5722,10 @@ function runOneWayCaSheetsBackupSync() {
       const snapshot = await buildCaExportSnapshotAdmin();
       const syncToken = createBackupSyncToken(cfg.secret);
       const controller = new AbortController();
+      const safeHeaders = snapshot.headers.map((h) => sanitizeSheetBackupCell(h));
+      const safeRows = snapshot.rows.map(
+        (row) => Array.isArray(row) ? row.map((cell) => sanitizeSheetBackupCell(cell)) : []
+      );
       const timeout = setTimeout(() => controller.abort(), 2e4);
       try {
         const res = await fetch(cfg.url, {
@@ -5241,8 +5735,8 @@ function runOneWayCaSheetsBackupSync() {
             action: "sync_ca_backup",
             syncToken,
             generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-            headers: snapshot.headers,
-            rows: snapshot.rows
+            headers: safeHeaders,
+            rows: safeRows
           }),
           signal: controller.signal
         });
@@ -5255,11 +5749,23 @@ function runOneWayCaSheetsBackupSync() {
         }
         if (!res.ok || body["ok"] !== true) {
           const msg = typeof body["error"] === "string" && body["error"].trim() ? body["error"].trim() : `Sheets backup failed (HTTP ${res.status}).`;
+          if (isOutdatedDeploymentError(msg) || isMissingSheetsScopeError(msg)) {
+            const friendly = isMissingSheetsScopeError(msg) ? SHEETS_SCOPE_MISSING_MSG : OUTDATED_DEPLOYMENT_MSG;
+            const wasBackedOff = Date.now() < outdatedBackoffUntil;
+            outdatedBackoffUntil = Date.now() + OUTDATED_BACKOFF_MS;
+            state.state = "error";
+            state.lastError = friendly;
+            if (!wasBackedOff) {
+              console.warn("One-way CA Sheets backup skipped:", friendly);
+            }
+            return getSheetsBackupStatus();
+          }
           throw new Error(msg);
         }
       } finally {
         clearTimeout(timeout);
       }
+      outdatedBackoffUntil = 0;
       state.state = "ok";
       state.lastSyncAt = (/* @__PURE__ */ new Date()).toISOString();
       state.lastError = null;
@@ -5278,10 +5784,11 @@ function runOneWayCaSheetsBackupSync() {
 function scheduleCaSheetsBackupSync(delayMs = 5e3) {
   const cfg = getSheetsWebhookConfig();
   if (!cfg.enabled) return;
+  if (Date.now() < outdatedBackoffUntil) return;
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
-    void runOneWayCaSheetsBackupSync();
+    void runOneWayCaSheetsBackupSync({ background: true });
   }, delayMs);
 }
 
@@ -5303,8 +5810,9 @@ var firebase_applet_config_default = {
 };
 
 // src/lib/firebase-admin.ts
+var projectId = (process.env["FIREBASE_PROJECT_ID"] || firebase_applet_config_default.projectId || "").trim();
 var adminApp = getApps().length ? getApp() : initializeApp({
-  projectId: firebase_applet_config_default.projectId
+  projectId
 });
 var adminAuth = getAuth(adminApp);
 
@@ -6274,6 +6782,7 @@ async function createApp(options = {}) {
         accessRequest = null;
       }
     }
+    const validPages = await getValidSectionKeys().catch(() => [...ALLOWED_SECTION_KEYS]);
     res.json({
       user: {
         id: u.id,
@@ -6283,10 +6792,10 @@ async function createApp(options = {}) {
         active: u.active,
         signInProvider: req.signInProvider || "",
         isGoogleSignIn: req.signInProvider === "google.com" && req.user?.email_verified === true,
-        allowedPages: u.active ? u.role === "super_admin" ? [...ALLOWED_SECTION_KEYS] : u.allowedPages : [],
+        allowedPages: u.active ? u.role === "super_admin" ? validPages : u.allowedPages : [],
         accessRequest
       },
-      allPages: [...ALLOWED_SECTION_KEYS]
+      allPages: validPages
     });
   });
   app.post("/api/auth/request-access", requireAuth, async (req, res) => {
@@ -6370,7 +6879,13 @@ async function createApp(options = {}) {
   });
   app.put("/api/sections/:key", requireAuth, async (req, res) => {
     const key = String(req.params["key"] || "");
-    if (!VALID_SECTIONS.has(key)) {
+    const isBuiltIn = VALID_SECTIONS.has(key);
+    let isAllowedKey = isBuiltIn;
+    if (!isAllowedKey && key.startsWith("custom-")) {
+      const customPages = await getCustomPagesRegistry().catch(() => []);
+      isAllowedKey = customPages.some((p) => p.key === key);
+    }
+    if (!isAllowedKey) {
       res.status(400).json({ error: "Invalid section key." });
       return;
     }
@@ -6399,6 +6914,78 @@ async function createApp(options = {}) {
     } catch (error) {
       console.error(`PUT /api/sections/${key} error:`, error);
       res.status(500).json({ error: "Failed to save changes." });
+    }
+  });
+  app.get("/api/admin/pages", requireAuth, requireSuperAdmin, async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const pages = await getCustomPagesRegistry();
+      res.json({ pages });
+    } catch (error) {
+      console.error("GET /api/admin/pages error:", error);
+      res.status(500).json({ error: "Failed to load custom pages." });
+    }
+  });
+  app.post("/api/admin/pages", requireAuth, requireSuperAdmin, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const result = await createCustomPageAdmin(
+        {
+          label: typeof req.body?.label === "string" ? req.body.label : "",
+          slug: typeof req.body?.slug === "string" ? req.body.slug : void 0,
+          title: typeof req.body?.title === "string" ? req.body.title : void 0,
+          subtitle: typeof req.body?.subtitle === "string" ? req.body.subtitle : void 0,
+          showInNav: req.body?.showInNav !== false,
+          showInFooter: req.body?.showInFooter !== false
+        },
+        req.dbUser.email,
+        req.dbUser.uid
+      );
+      invalidateShortCache("sections");
+      scheduleBackupSync();
+      res.status(201).json({ ok: true, ...result });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Failed to create custom page.";
+      res.status(400).json({ error: msg });
+    }
+  });
+  app.put("/api/admin/pages/:key", requireAuth, requireSuperAdmin, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const result = await updateCustomPageMetaAdmin(
+        String(req.params["key"] || ""),
+        {
+          label: typeof req.body?.label === "string" ? req.body.label : void 0,
+          title: typeof req.body?.title === "string" ? req.body.title : void 0,
+          subtitle: typeof req.body?.subtitle === "string" ? req.body.subtitle : void 0,
+          showInNav: typeof req.body?.showInNav === "boolean" ? req.body.showInNav : void 0,
+          showInFooter: typeof req.body?.showInFooter === "boolean" ? req.body.showInFooter : void 0
+        },
+        req.dbUser.email,
+        req.dbUser.uid
+      );
+      invalidateShortCache("sections");
+      scheduleBackupSync();
+      res.json({ ok: true, ...result });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Failed to update custom page.";
+      res.status(400).json({ error: msg });
+    }
+  });
+  app.delete("/api/admin/pages/:key", requireAuth, requireSuperAdmin, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const pages = await deleteCustomPageAdmin(
+        String(req.params["key"] || ""),
+        req.dbUser.email,
+        req.dbUser.uid
+      );
+      invalidateShortCache("sections");
+      scheduleBackupSync();
+      res.json({ ok: true, pages });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Failed to delete custom page.";
+      res.status(400).json({ error: msg });
     }
   });
   app.get("/api/admin/users", requireAuth, requireSuperAdmin, async (_req, res) => {
@@ -6651,11 +7238,26 @@ async function createApp(options = {}) {
       res.status(500).json({ error: "Failed to load CA form configuration." });
     }
   });
+  const enrichCaForSelf = async (ca) => {
+    if (ca && ca.status === "selected") {
+      const settings = await getCaSettings().catch(() => null);
+      if (settings) {
+        const safeFb = settings.fbGroupUrl && /^https:\/\//i.test(settings.fbGroupUrl) ? settings.fbGroupUrl : "";
+        const msg = String(settings.emailBodyTemplate || "").replace(/\{\{\s*name\s*\}\}/gi, ca.fullName || "").replace(/\{\{\s*institution\s*\}\}/gi, ca.institutionName || "").replace(/\{\{\s*ca_code\s*\}\}/gi, ca.caCode || "").replace(/\{\{\s*fb_group_url\s*\}\}/gi, safeFb);
+        return {
+          ...ca,
+          selectionMessage: msg,
+          fbGroupUrl: safeFb
+        };
+      }
+    }
+    return ca;
+  };
   app.get("/api/ca/me", requireAuth, requireGoogleSignIn, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     try {
       const ca = await getMyCaRegistration(req.dbUser.uid, req.dbUser.email);
-      res.json({ ca });
+      res.json({ ca: await enrichCaForSelf(ca) });
     } catch (error) {
       console.error("GET /api/ca/me error:", error);
       res.status(500).json({ error: "Failed to load Campus Ambassador status." });
@@ -6664,6 +7266,7 @@ async function createApp(options = {}) {
   app.get("/api/ca/me/photo", requireAuth, requireGoogleSignIn, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
     try {
       const photo = await getMyCaPhoto(req.dbUser.uid, req.dbUser.email);
       if (!photo) {
@@ -6685,9 +7288,10 @@ async function createApp(options = {}) {
       return;
     }
     const originalFileName = typeof req.body?.originalFileName === "string" ? req.body.originalFileName : "";
-    const mimeType = sanitizeMimeType(req.body?.mimeType, "application/octet-stream");
+    let mimeType = sanitizeMimeType(req.body?.mimeType, "application/octet-stream");
     let standardizedFileName = "";
     try {
+      mimeType = assertSafeUploadMimeType(uploadType, mimeType);
       if (uploadType === "ca") {
         const isGoogle = req.signInProvider === "google.com" && req.user?.email_verified === true;
         if (!isGoogle) {
@@ -6856,7 +7460,7 @@ async function createApp(options = {}) {
         );
         scheduleBackupSync();
         scheduleCaSheetsBackupSync();
-        res.json({ ok: true, ca });
+        res.json({ ok: true, ca: await enrichCaForSelf(ca) });
       } catch (error) {
         const msg = error instanceof Error ? error.message : "Failed to update CA profile.";
         res.status(400).json({ error: msg });
@@ -7011,6 +7615,7 @@ async function createApp(options = {}) {
   app.get("/api/admin/ca/:id/photo", requireAuth, requireSuperAdmin, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
     const caId = Number(req.params["id"]);
     if (!Number.isInteger(caId) || caId <= 0) {
       res.status(400).json({ error: "Invalid CA registration ID." });
@@ -7114,8 +7719,9 @@ async function createApp(options = {}) {
       res.status(400).json({ error: "Invalid CA registration ID." });
       return;
     }
+    const reason = typeof req.body?.reason === "string" ? req.body.reason : "";
     try {
-      const ca = await rejectCaRegistrationAdmin(caId, req.dbUser.email, req.dbUser.uid);
+      const ca = await rejectCaRegistrationAdmin(caId, req.dbUser.email, req.dbUser.uid, reason);
       scheduleBackupSync();
       scheduleCaSheetsBackupSync();
       res.json({ ok: true, ca });
@@ -7128,25 +7734,33 @@ async function createApp(options = {}) {
     res.setHeader("Cache-Control", "no-store");
     try {
       const data = await getMyNaf9PortalData(req.dbUser.uid);
-      let qrDataUrl = null;
-      let qrPayload = null;
-      if (data.ticket?.ticketId) {
-        const { qrJti, qrRevoked } = await ensureParticipantQrJti(data.ticket.ticketId);
-        if (!qrRevoked) {
-          qrPayload = signOpaqueQrJti(qrJti);
-          qrDataUrl = await QRCode3.toDataURL(qrPayload, {
-            width: 300,
-            margin: 2,
-            errorCorrectionLevel: "M"
-          });
-        }
-      }
+      const signedTickets = await Promise.all(
+        data.tickets.map(async (t) => {
+          let qrDataUrl = null;
+          let qrPayload = null;
+          const { qrJti, qrRevoked } = await ensureParticipantQrJti(t.ticketId);
+          if (!qrRevoked) {
+            try {
+              qrPayload = signOpaqueQrJti(qrJti);
+              qrDataUrl = await QRCode3.toDataURL(qrPayload, {
+                width: 300,
+                margin: 2,
+                errorCorrectionLevel: "M"
+              });
+            } catch (qrErr) {
+              if (!(qrErr instanceof QrSigningConfigError)) throw qrErr;
+            }
+          }
+          return { ...t, qrPayload, qrDataUrl };
+        })
+      );
       res.json({
         user: {
           email: req.dbUser.email,
           displayName: req.dbUser.displayName
         },
-        ticket: data.ticket ? { ...data.ticket, qrPayload, qrDataUrl } : null,
+        tickets: signedTickets,
+        ticket: signedTickets[0] ?? null,
         registrations: data.registrations
       });
     } catch (error) {
@@ -7276,6 +7890,7 @@ async function createApp(options = {}) {
   app.get("/api/naf9/submissions/:id/file", requireAuth, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
     const subId = Number(req.params["id"]);
     if (!Number.isInteger(subId) || subId <= 0) {
       res.status(400).json({ error: "Invalid submission ID." });
@@ -7734,9 +8349,24 @@ async function createApp(options = {}) {
     if (!auth.startsWith("Bearer ")) return "";
     return auth.slice("Bearer ".length).trim();
   };
-  app.use("/api/scanner", (_req, res, next) => {
+  const allowedScannerOrigins = new Set(
+    (process.env["SCANNER_ALLOWED_ORIGINS"] || "").split(",").map((s) => s.trim().replace(/\/+$/, "")).filter((s) => /^https?:\/\/[^/\s*]+$/i.test(s))
+  );
+  app.use("/api/scanner", (req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     res.vary("Authorization");
+    res.vary("Origin");
+    const reqOrigin = typeof req.headers.origin === "string" ? req.headers.origin.trim().replace(/\/+$/, "") : "";
+    if (reqOrigin && allowedScannerOrigins.has(reqOrigin)) {
+      res.setHeader("Access-Control-Allow-Origin", reqOrigin);
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+      res.setHeader("Access-Control-Max-Age", "600");
+      if (req.method === "OPTIONS") {
+        res.status(204).end();
+        return;
+      }
+    }
     next();
   });
   app.post("/api/scanner/login", scannerLoginRateLimiter, async (req, res) => {

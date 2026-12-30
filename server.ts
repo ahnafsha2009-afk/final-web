@@ -7,9 +7,13 @@ import { ALLOWED_SECTION_KEYS, type SectionKey } from './src/db/schema.ts';
 import {
   approveAccessRequest,
   canUserAccessSection,
+  createCustomPageAdmin,
+  deleteCustomPageAdmin,
   denyAccessRequest,
   getAllSiteSections,
+  getCustomPagesRegistry,
   getMyAccessRequest,
+  getValidSectionKeys,
   listAccessRequests,
   listAccessUsers,
   listAuditLogs,
@@ -17,6 +21,7 @@ import {
   revokeSubAdmin,
   saveSiteSection,
   submitAccessRequest,
+  updateCustomPageMetaAdmin,
   upsertSubAdmin,
 } from './src/db/access.ts';
 import {
@@ -55,6 +60,7 @@ import {
   verifyRegistrationPayment,
 } from './src/db/naf9.ts';
 import {
+  assertSafeUploadMimeType,
   buildStandardizedFileName,
   getGasUploadConfig,
   sanitizeMimeType,
@@ -312,6 +318,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         accessRequest = null;
       }
     }
+    const validPages = await getValidSectionKeys().catch(() => [...ALLOWED_SECTION_KEYS]);
     res.json({
       user: {
         id: u.id,
@@ -323,12 +330,12 @@ export async function createApp(options: CreateAppOptions = {}) {
         isGoogleSignIn: req.signInProvider === 'google.com' && req.user?.email_verified === true,
         allowedPages: u.active
           ? u.role === 'super_admin'
-            ? [...ALLOWED_SECTION_KEYS]
+            ? validPages
             : u.allowedPages
           : [],
         accessRequest,
       },
-      allPages: [...ALLOWED_SECTION_KEYS],
+      allPages: validPages,
     });
   });
 
@@ -421,10 +428,16 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
   });
 
-  // Save a specific page section (server-side RBAC enforced per page!)
+  // Save a specific page section (server-side RBAC enforced for built-in & custom pages!)
   app.put('/api/sections/:key', requireAuth, async (req: AuthRequest, res) => {
     const key = String(req.params['key'] || '');
-    if (!VALID_SECTIONS.has(key)) {
+    const isBuiltIn = VALID_SECTIONS.has(key);
+    let isAllowedKey = isBuiltIn;
+    if (!isAllowedKey && key.startsWith('custom-')) {
+      const customPages = await getCustomPagesRegistry().catch(() => []);
+      isAllowedKey = customPages.some((p) => p.key === key);
+    }
+    if (!isAllowedKey) {
       res.status(400).json({ error: 'Invalid section key.' });
       return;
     }
@@ -453,6 +466,83 @@ export async function createApp(options: CreateAppOptions = {}) {
     } catch (error) {
       console.error(`PUT /api/sections/${key} error:`, error);
       res.status(500).json({ error: 'Failed to save changes.' });
+    }
+  });
+
+  // Main Admin ONLY: Manage dynamic custom website pages (each automatically gets RBAC permission checkbox!)
+  app.get('/api/admin/pages', requireAuth, requireSuperAdmin, async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const pages = await getCustomPagesRegistry();
+      res.json({ pages });
+    } catch (error) {
+      console.error('GET /api/admin/pages error:', error);
+      res.status(500).json({ error: 'Failed to load custom pages.' });
+    }
+  });
+
+  app.post('/api/admin/pages', requireAuth, requireSuperAdmin, async (req: AuthRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const result = await createCustomPageAdmin(
+        {
+          label: typeof req.body?.label === 'string' ? req.body.label : '',
+          slug: typeof req.body?.slug === 'string' ? req.body.slug : undefined,
+          title: typeof req.body?.title === 'string' ? req.body.title : undefined,
+          subtitle: typeof req.body?.subtitle === 'string' ? req.body.subtitle : undefined,
+          showInNav: req.body?.showInNav !== false,
+          showInFooter: req.body?.showInFooter !== false,
+        },
+        req.dbUser!.email,
+        req.dbUser!.uid,
+      );
+      invalidateShortCache('sections');
+      scheduleBackupSync();
+      res.status(201).json({ ok: true, ...result });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Failed to create custom page.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  app.put('/api/admin/pages/:key', requireAuth, requireSuperAdmin, async (req: AuthRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const result = await updateCustomPageMetaAdmin(
+        String(req.params['key'] || ''),
+        {
+          label: typeof req.body?.label === 'string' ? req.body.label : undefined,
+          title: typeof req.body?.title === 'string' ? req.body.title : undefined,
+          subtitle: typeof req.body?.subtitle === 'string' ? req.body.subtitle : undefined,
+          showInNav: typeof req.body?.showInNav === 'boolean' ? req.body.showInNav : undefined,
+          showInFooter: typeof req.body?.showInFooter === 'boolean' ? req.body.showInFooter : undefined,
+        },
+        req.dbUser!.email,
+        req.dbUser!.uid,
+      );
+      invalidateShortCache('sections');
+      scheduleBackupSync();
+      res.json({ ok: true, ...result });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Failed to update custom page.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  app.delete('/api/admin/pages/:key', requireAuth, requireSuperAdmin, async (req: AuthRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const pages = await deleteCustomPageAdmin(
+        String(req.params['key'] || ''),
+        req.dbUser!.email,
+        req.dbUser!.uid,
+      );
+      invalidateShortCache('sections');
+      scheduleBackupSync();
+      res.json({ ok: true, pages });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete custom page.';
+      res.status(400).json({ error: msg });
     }
   });
 
@@ -743,11 +833,33 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
   });
 
+  const enrichCaForSelf = async <T extends { status: string; fullName: string; institutionName: string; caCode: string | null }>(ca: T | null) => {
+    if (ca && ca.status === 'selected') {
+      const settings = await getCaSettings().catch(() => null);
+      if (settings) {
+        const safeFb = settings.fbGroupUrl && /^https:\/\//i.test(settings.fbGroupUrl)
+          ? settings.fbGroupUrl
+          : '';
+        const msg = String(settings.emailBodyTemplate || '')
+          .replace(/\{\{\s*name\s*\}\}/gi, ca.fullName || '')
+          .replace(/\{\{\s*institution\s*\}\}/gi, ca.institutionName || '')
+          .replace(/\{\{\s*ca_code\s*\}\}/gi, ca.caCode || '')
+          .replace(/\{\{\s*fb_group_url\s*\}\}/gi, safeFb);
+        return {
+          ...ca,
+          selectionMessage: msg,
+          fbGroupUrl: safeFb,
+        };
+      }
+    }
+    return ca;
+  };
+
   app.get('/api/ca/me', requireAuth, requireGoogleSignIn, async (req: AuthRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
       const ca = await getMyCaRegistration(req.dbUser!.uid, req.dbUser!.email);
-      res.json({ ca });
+      res.json({ ca: await enrichCaForSelf(ca) });
     } catch (error) {
       console.error('GET /api/ca/me error:', error);
       res.status(500).json({ error: 'Failed to load Campus Ambassador status.' });
@@ -757,6 +869,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   app.get('/api/ca/me/photo', requireAuth, requireGoogleSignIn, async (req: AuthRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     try {
       const photo = await getMyCaPhoto(req.dbUser!.uid, req.dbUser!.email);
       if (!photo) {
@@ -782,10 +895,11 @@ export async function createApp(options: CreateAppOptions = {}) {
 
     const originalFileName =
       typeof req.body?.originalFileName === 'string' ? req.body.originalFileName : '';
-    const mimeType = sanitizeMimeType(req.body?.mimeType, 'application/octet-stream');
+    let mimeType = sanitizeMimeType(req.body?.mimeType, 'application/octet-stream');
 
     let standardizedFileName = '';
     try {
+      mimeType = assertSafeUploadMimeType(uploadType, mimeType);
       if (uploadType === 'ca') {
         const isGoogle = req.signInProvider === 'google.com' && req.user?.email_verified === true;
         if (!isGoogle) {
@@ -980,7 +1094,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         );
         scheduleBackupSync();
         scheduleCaSheetsBackupSync();
-        res.json({ ok: true, ca });
+        res.json({ ok: true, ca: await enrichCaForSelf(ca) });
       } catch (error) {
         const msg = error instanceof Error ? error.message : 'Failed to update CA profile.';
         res.status(400).json({ error: msg });
@@ -1151,6 +1265,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   app.get('/api/admin/ca/:id/photo', requireAuth, requireSuperAdmin, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     const caId = Number(req.params['id']);
     if (!Number.isInteger(caId) || caId <= 0) {
       res.status(400).json({ error: 'Invalid CA registration ID.' });
@@ -1272,8 +1387,9 @@ export async function createApp(options: CreateAppOptions = {}) {
       res.status(400).json({ error: 'Invalid CA registration ID.' });
       return;
     }
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
     try {
-      const ca = await rejectCaRegistrationAdmin(caId, req.dbUser!.email, req.dbUser!.uid);
+      const ca = await rejectCaRegistrationAdmin(caId, req.dbUser!.email, req.dbUser!.uid, reason);
       scheduleBackupSync();
       scheduleCaSheetsBackupSync();
       res.json({ ok: true, ca });
@@ -1290,26 +1406,33 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.setHeader('Cache-Control', 'no-store');
     try {
       const data = await getMyNaf9PortalData(req.dbUser!.uid);
-      let qrDataUrl: string | null = null;
-      let qrPayload: string | null = null;
-      if (data.ticket?.ticketId) {
-        // Encode ONLY opaque HMAC-SHA256 signed jti token (no PII and no raw ticketId)
-        const { qrJti, qrRevoked } = await ensureParticipantQrJti(data.ticket.ticketId);
-        if (!qrRevoked) {
-          qrPayload = signOpaqueQrJti(qrJti);
-          qrDataUrl = await QRCode.toDataURL(qrPayload, {
-            width: 300,
-            margin: 2,
-            errorCorrectionLevel: 'M',
-          });
-        }
-      }
+      const signedTickets = await Promise.all(
+        data.tickets.map(async (t) => {
+          let qrDataUrl: string | null = null;
+          let qrPayload: string | null = null;
+          const { qrJti, qrRevoked } = await ensureParticipantQrJti(t.ticketId);
+          if (!qrRevoked) {
+            try {
+              qrPayload = signOpaqueQrJti(qrJti);
+              qrDataUrl = await QRCode.toDataURL(qrPayload, {
+                width: 300,
+                margin: 2,
+                errorCorrectionLevel: 'M',
+              });
+            } catch (qrErr) {
+              if (!(qrErr instanceof QrSigningConfigError)) throw qrErr;
+            }
+          }
+          return { ...t, qrPayload, qrDataUrl };
+        }),
+      );
       res.json({
         user: {
           email: req.dbUser!.email,
           displayName: req.dbUser!.displayName,
         },
-        ticket: data.ticket ? { ...data.ticket, qrPayload, qrDataUrl } : null,
+        tickets: signedTickets,
+        ticket: signedTickets[0] ?? null,
         registrations: data.registrations,
       });
     } catch (error) {
@@ -1451,6 +1574,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   app.get('/api/naf9/submissions/:id/file', requireAuth, async (req: AuthRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     const subId = Number(req.params['id']);
     if (!Number.isInteger(subId) || subId <= 0) {
       res.status(400).json({ error: 'Invalid submission ID.' });
@@ -1980,9 +2104,28 @@ export async function createApp(options: CreateAppOptions = {}) {
     return auth.slice('Bearer '.length).trim();
   };
 
-  app.use('/api/scanner', (_req, res, next) => {
+  const allowedScannerOrigins = new Set(
+    (process.env['SCANNER_ALLOWED_ORIGINS'] || '')
+      .split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter((s) => /^https?:\/\/[^/\s*]+$/i.test(s)),
+  );
+
+  app.use('/api/scanner', (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     res.vary('Authorization');
+    res.vary('Origin');
+    const reqOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim().replace(/\/+$/, '') : '';
+    if (reqOrigin && allowedScannerOrigins.has(reqOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Max-Age', '600');
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+    }
     next();
   });
 

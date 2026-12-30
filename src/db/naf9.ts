@@ -2,16 +2,25 @@ import crypto from 'crypto';
 import QRCode from 'qrcode';
 import { and, asc, desc, eq, inArray, ne, or } from 'drizzle-orm';
 import { db, ensureTicketSecurityColumns, primaryPool } from './index.ts';
-import { naf9Registrations, naf9Submissions, participants, paymentMethods, referralPointLedger } from './schema.ts';
+import {
+  naf9Registrations,
+  naf9Submissions,
+  participants,
+  paymentMethods,
+  referralPointLedger,
+  siteSections,
+} from './schema.ts';
 import { logAuditEvent } from './access.ts';
 import { generateQrJti, signOpaqueQrJti } from '../lib/qr-sign.ts';
 import { sendEventTicketEmail } from '../lib/mailer.ts';
 import {
+  assertSafeUploadMimeType,
   buildStandardizedFileName,
   normalizeDriveUploadResult,
   sanitizeFileSize,
   sanitizeMimeType,
   sanitizeStoredFileName,
+  validateSafeHttpsUrl,
 } from '../lib/drive-upload.ts';
 import {
   awardReferralPointsTx,
@@ -103,18 +112,69 @@ export function isLensationSegment(segmentTitle: string, segmentId = ''): boolea
   return a.includes('lensation') || b.includes('lensation');
 }
 
+export type PassGroupType = 'solo' | 'team' | 'signature';
+
+export interface PassGroupSpec {
+  passType: PassGroupType;
+  groupKey: string;
+  passLabel: string;
+}
+
+const KNOWN_TEAM_SEGMENT_RE = /\b(futsal|blitzball|bingo|tic[\s-]?tac[\s-]?toe)\b/i;
+
+export function classifyRegistrationPassGroup(reg: {
+  regId: string;
+  segmentId?: string;
+  segmentTitle: string;
+  segmentCategory?: string;
+  teamMembers?: string;
+}): PassGroupSpec {
+  const cat = (reg.segmentCategory || '').trim().toUpperCase();
+  const title = (reg.segmentTitle || '').trim();
+  const id = (reg.segmentId || '').trim();
+  const combined = `${id} ${title}`;
+
+  if (cat === 'SIGNATURE' || /la[\s-]?signora|signature/i.test(combined)) {
+    return {
+      passType: 'signature',
+      groupKey: `signature:${reg.regId}`,
+      passLabel: 'SIGNATURE PASS',
+    };
+  }
+
+  const hasTeamMembers = (reg.teamMembers || '').trim().length > 0;
+  if (cat === 'TEAM' || hasTeamMembers || KNOWN_TEAM_SEGMENT_RE.test(combined)) {
+    return {
+      passType: 'team',
+      groupKey: `team:${reg.regId}`,
+      passLabel: 'TEAM PASS',
+    };
+  }
+
+  return {
+    passType: 'solo',
+    groupKey: 'solo',
+    passLabel: 'SOLO UNIFIED PASS',
+  };
+}
+
+function maskEmailAddress(email: string): string {
+  const trimmed = (email || '').trim().toLowerCase();
+  const at = trimmed.indexOf('@');
+  if (at <= 0) return 'verified-pass@ndobac.org';
+  const local = trimmed.slice(0, at);
+  const domain = trimmed.slice(at + 1);
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}${'*'.repeat(Math.max(3, local.length - visible.length))}@${domain}`;
+}
+
+function formatIssuedDate(date: Date | null | undefined): string {
+  const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
 function validateDriveUrl(raw: string): string {
-  const trimmed = raw.trim();
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    throw new Error('Please enter a valid https:// Google Drive or file link.');
-  }
-  if (parsed.protocol !== 'https:') {
-    throw new Error('Only secure https:// links are allowed.');
-  }
-  return parsed.toString().slice(0, 500);
+  return validateSafeHttpsUrl(raw, 'Google Drive or file link').slice(0, 500);
 }
 
 function sanitizeFileName(raw: string): string {
@@ -161,7 +221,46 @@ function formatSubmissionMeta(row: {
   };
 }
 
-async function syncUnifiedParticipantPass(ownerUid: string) {
+async function allocateUniqueTicketId(
+  values: Omit<typeof participants.$inferInsert, 'ticketId'>,
+  segmentTitle: string,
+): Promise<string> {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const candidateTicketId = generateUnifiedTicketId(segmentTitle);
+    try {
+      await db.insert(participants).values({
+        ...values,
+        ticketId: candidateTicketId,
+      });
+      return candidateTicketId;
+    } catch (err) {
+      const pgCode =
+        (err as { code?: string; cause?: { code?: string } })?.code ||
+        (err as { cause?: { code?: string } })?.cause?.code;
+      if (pgCode === '23505' && attempt < 11) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error('Could not allocate a unique ticket ID.');
+}
+
+/**
+ * Syncs all official passes for a participant:
+ * - ALL verified SOLO segments share ONE unified ticket.
+ * - Each verified TEAM segment gets its OWN separate ticket.
+ * - Each verified SIGNATURE segment gets its OWN separate ticket.
+ */
+async function syncUnifiedParticipantPass(ownerUid: string): Promise<string | null> {
+  const map = await syncParticipantPasses(ownerUid);
+  return map.primaryTicketId;
+}
+
+async function syncParticipantPasses(ownerUid: string): Promise<{
+  primaryTicketId: string | null;
+  regTicketMap: Map<number, string>;
+}> {
   await ensureTicketSecurityColumns();
   const userRegs = await db
     .select()
@@ -169,9 +268,10 @@ async function syncUnifiedParticipantPass(ownerUid: string) {
     .where(eq(naf9Registrations.ownerUid, ownerUid))
     .orderBy(desc(naf9Registrations.createdAt));
 
+  const regTicketMap = new Map<number, string>();
   const verifiedRegs = userRegs.filter((r) => r.status === 'verified');
   if (verifiedRegs.length === 0) {
-    // Cancel any existing un-scanned pass so rejected/deleted participants cannot enter at the gate
+    // Cancel any existing un-scanned passes so rejected/deleted participants cannot enter at the gate
     await db
       .update(participants)
       .set({
@@ -180,57 +280,102 @@ async function syncUnifiedParticipantPass(ownerUid: string) {
         updatedAt: new Date(),
       })
       .where(and(eq(participants.ownerUid, ownerUid), ne(participants.status, 'checked_in')));
-    return null;
+    return { primaryTicketId: null, regTicketMap };
   }
 
-  const primary = verifiedRegs[0]!;
-  const uniqueSegments = [...new Set(verifiedRegs.map((r) => r.segmentTitle))];
+  // Group verified registrations: solo -> single combined group; team & signature -> separate group each
+  type RegRow = (typeof verifiedRegs)[number];
+  const groupOrder: Array<{ spec: PassGroupSpec; regs: RegRow[] }> = [];
+  const groupByKey = new Map<string, { spec: PassGroupSpec; regs: RegRow[] }>();
 
-  // Reuse an existing unified ticket ID for this owner if one already exists
-  let ticketId =
-    verifiedRegs.find((r) => r.ticketId)?.ticketId ||
-    userRegs.find((r) => r.ticketId)?.ticketId ||
-    null;
-
-  if (!ticketId) {
-    const existingPass = await db
-      .select({ ticketId: participants.ticketId })
-      .from(participants)
-      .where(eq(participants.ownerUid, ownerUid))
-      .limit(1);
-    ticketId = existingPass[0]?.ticketId || null;
+  for (const r of verifiedRegs) {
+    const spec = classifyRegistrationPassGroup(r);
+    let bucket = groupByKey.get(spec.groupKey);
+    if (!bucket) {
+      bucket = { spec, regs: [] };
+      groupByKey.set(spec.groupKey, bucket);
+      groupOrder.push(bucket);
+    }
+    bucket.regs.push(r);
   }
 
-  if (ticketId) {
-    const [existingPart] = await db
-      .select()
-      .from(participants)
-      .where(eq(participants.ticketId, ticketId))
-      .limit(1);
+  // Sort deterministically: solo first, then signature, then team
+  const rank: Record<PassGroupType, number> = { solo: 0, signature: 1, team: 2 };
+  groupOrder.sort((a, b) => rank[a.spec.passType] - rank[b.spec.passType]);
 
-    if (existingPart) {
-      await db
-        .update(participants)
-        .set({
-          ownerUid,
-          participantName: primary.participantName,
-          institutionName: primary.institutionName,
-          classBatch: primary.classBatch,
-          email: primary.ownerEmail,
-          phone: primary.phone,
-          segments: uniqueSegments,
-          paymentMethod: primary.paymentMethod,
-          trxId: primary.trxId,
-          teamMembers: primary.teamMembers,
-          qrJti: existingPart.qrJti || generateQrJti(),
-          qrRevoked: false,
-          status: existingPart.status === 'checked_in' ? 'checked_in' : 'verified',
-          updatedAt: new Date(),
-        })
-        .where(eq(participants.id, existingPart.id));
-    } else {
-      await db.insert(participants).values({
-        ticketId,
+  // Load existing participant pass rows owned by this user
+  const existingPasses = await db
+    .select()
+    .from(participants)
+    .where(eq(participants.ownerUid, ownerUid));
+  const passByTicketId = new Map(existingPasses.map((p) => [p.ticketId, p]));
+  const claimedTicketIds = new Set<string>();
+  const activeGroupTicketIds: string[] = [];
+
+  // Phase 1: Assign existing ticketIds greedily (solo first so legacy unified ticketId stays with solo)
+  const assignedTickets = new Map<string, string | null>();
+  for (const g of groupOrder) {
+    let chosenTicketId: string | null = null;
+    for (const r of g.regs) {
+      if (r.ticketId && !claimedTicketIds.has(r.ticketId)) {
+        chosenTicketId = r.ticketId;
+        claimedTicketIds.add(r.ticketId);
+        break;
+      }
+    }
+    // If solo still has no ticketId, reuse any unclaimed existing pass row for this owner
+    if (!chosenTicketId && g.spec.passType === 'solo') {
+      const unclaimed = existingPasses.find((p) => !claimedTicketIds.has(p.ticketId));
+      if (unclaimed) {
+        chosenTicketId = unclaimed.ticketId;
+        claimedTicketIds.add(unclaimed.ticketId);
+      }
+    }
+    assignedTickets.set(g.spec.groupKey, chosenTicketId);
+  }
+
+  // Phase 2: Ensure each active group's existing participants row has a non-conflicting regId
+  // (e.g. if a legacy solo row borrowed a team/signature registration's regId)
+  for (const g of groupOrder) {
+    const tId = assignedTickets.get(g.spec.groupKey);
+    if (!tId) continue;
+    const existingPart = passByTicketId.get(tId);
+    if (!existingPart) continue;
+    const primary = g.regs[0]!;
+    const uniqueSegments = [...new Set(g.regs.map((r) => r.segmentTitle))];
+    const ownsRegId = g.regs.some((r) => r.regId === existingPart.regId);
+    const nextRegId = ownsRegId ? existingPart.regId : primary.regId;
+
+    await db
+      .update(participants)
+      .set({
+        ownerUid,
+        regId: nextRegId,
+        participantName: primary.participantName,
+        institutionName: primary.institutionName,
+        classBatch: primary.classBatch,
+        email: primary.ownerEmail,
+        phone: primary.phone,
+        segments: uniqueSegments,
+        paymentMethod: primary.paymentMethod,
+        trxId: primary.trxId,
+        teamMembers: g.spec.passType === 'solo' ? '' : primary.teamMembers,
+        qrJti: existingPart.qrJti || generateQrJti(),
+        qrRevoked: false,
+        status: existingPart.status === 'checked_in' ? 'checked_in' : 'verified',
+        updatedAt: new Date(),
+      })
+      .where(eq(participants.id, existingPart.id));
+  }
+
+  // Phase 3: Create new participants rows for groups that need a brand-new separate pass
+  for (const g of groupOrder) {
+    const primary = g.regs[0]!;
+    const uniqueSegments = [...new Set(g.regs.map((r) => r.segmentTitle))];
+    let tId = assignedTickets.get(g.spec.groupKey) || null;
+
+    if (!tId || !passByTicketId.has(tId)) {
+      const insertVals = {
         regId: primary.regId,
         ownerUid,
         participantName: primary.participantName,
@@ -241,60 +386,45 @@ async function syncUnifiedParticipantPass(ownerUid: string) {
         segments: uniqueSegments,
         paymentMethod: primary.paymentMethod,
         trxId: primary.trxId,
-        teamMembers: primary.teamMembers,
+        teamMembers: g.spec.passType === 'solo' ? '' : primary.teamMembers,
         qrJti: generateQrJti(),
         qrRevoked: false,
-        status: 'verified',
-      });
-    }
-  } else {
-    let insertedTicket: string | null = null;
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const candidateTicketId = generateUnifiedTicketId(primary.segmentTitle);
-      try {
-        await db.insert(participants).values({
-          ticketId: candidateTicketId,
-          regId: primary.regId,
-          ownerUid,
-          participantName: primary.participantName,
-          institutionName: primary.institutionName,
-          classBatch: primary.classBatch,
-          email: primary.ownerEmail,
-          phone: primary.phone,
-          segments: uniqueSegments,
-          paymentMethod: primary.paymentMethod,
-          trxId: primary.trxId,
-          teamMembers: primary.teamMembers,
-          qrJti: generateQrJti(),
-          qrRevoked: false,
-          status: 'verified',
-        });
-        insertedTicket = candidateTicketId;
-        break;
-      } catch (err) {
-        const pgCode =
-          (err as { code?: string; cause?: { code?: string } })?.code ||
-          (err as { cause?: { code?: string } })?.cause?.code;
-        if (pgCode === '23505' && attempt < 9) {
-          continue;
-        }
-        throw err;
+        status: 'verified' as const,
+      };
+      if (tId && !passByTicketId.has(tId)) {
+        await db.insert(participants).values({ ...insertVals, ticketId: tId });
+      } else {
+        tId = await allocateUniqueTicketId(insertVals, primary.segmentTitle);
       }
+      assignedTickets.set(g.spec.groupKey, tId);
     }
-    if (!insertedTicket) {
-      throw new Error('Could not allocate a unique ticket ID.');
+
+    activeGroupTicketIds.push(tId);
+    const groupRegIds = g.regs.map((r) => r.id);
+    for (const id of groupRegIds) {
+      regTicketMap.set(id, tId);
     }
-    ticketId = insertedTicket;
+
+    await db
+      .update(naf9Registrations)
+      .set({ ticketId: tId, updatedAt: new Date() })
+      .where(inArray(naf9Registrations.id, groupRegIds));
   }
 
-  // Attach the unified ticketId AFTER the participants row exists (satisfies strict FK constraint)
-  const verifiedIds = verifiedRegs.map((r) => r.id);
-  await db
-    .update(naf9Registrations)
-    .set({ ticketId, updatedAt: new Date() })
-    .where(inArray(naf9Registrations.id, verifiedIds));
+  // Cancel any orphaned un-scanned passes for this owner
+  for (const oldPass of existingPasses) {
+    if (!activeGroupTicketIds.includes(oldPass.ticketId) && oldPass.status !== 'checked_in') {
+      await db
+        .update(participants)
+        .set({ status: 'cancelled', segments: [], updatedAt: new Date() })
+        .where(eq(participants.id, oldPass.id));
+    }
+  }
 
-  return ticketId;
+  return {
+    primaryTicketId: activeGroupTicketIds[0] ?? null,
+    regTicketMap,
+  };
 }
 
 const inFlightTicketEmails = new Set<string>();
@@ -341,23 +471,26 @@ export async function dispatchEventTicketEmail(
       .where(eq(participants.id, part.id));
   }
 
-  const verifiedRegs = part.ownerUid
-    ? await db
-        .select()
-        .from(naf9Registrations)
-        .where(and(eq(naf9Registrations.ownerUid, part.ownerUid), eq(naf9Registrations.status, 'verified')))
-    : [];
+  const ticketRegs = await db
+    .select()
+    .from(naf9Registrations)
+    .where(and(eq(naf9Registrations.ticketId, part.ticketId), eq(naf9Registrations.status, 'verified')));
 
-  const toEmail = (part.email || verifiedRegs[0]?.ownerEmail || '').trim().toLowerCase();
+  const toEmail = (part.email || ticketRegs[0]?.ownerEmail || '').trim().toLowerCase();
   if (!toEmail) {
     return { emailSent: false, emailError: 'No participant email address on file.' };
   }
 
-  const totalPaid = verifiedRegs.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const totalPaid = ticketRegs.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
   const segments =
-    Array.isArray(part.segments) && part.segments.length > 0
-      ? part.segments
-      : [...new Set(verifiedRegs.map((r) => r.segmentTitle).filter(Boolean))];
+    ticketRegs.length > 0
+      ? [...new Set(ticketRegs.map((r) => r.segmentTitle).filter(Boolean))]
+      : Array.isArray(part.segments)
+        ? part.segments
+        : [];
+  const passSpec = ticketRegs[0] ? classifyRegistrationPassGroup(ticketRegs[0]) : null;
+  const passLabel = passSpec?.passLabel || 'OFFICIAL ENTRY PASS';
+  const teamMembers = passSpec?.passType === 'solo' ? '' : (part.teamMembers || ticketRegs[0]?.teamMembers || '').trim();
 
   inFlightTicketEmails.add(cleanTicketId);
   let mailResult: Awaited<ReturnType<typeof sendEventTicketEmail>>;
@@ -375,6 +508,8 @@ export async function dispatchEventTicketEmail(
       institutionName: part.institutionName,
       segments,
       ticketId: part.ticketId,
+      passLabel,
+      teamMembers,
       totalPaid,
       qrPngBuffer,
     });
@@ -746,6 +881,79 @@ function mapPgUniqueError(err: unknown): never {
   throw err;
 }
 
+interface CatalogSegmentDef {
+  id: string;
+  title: string;
+  category: string;
+  fee: number;
+}
+
+const DEFAULT_NAF9_SEGMENT_CATALOG: readonly CatalogSegmentDef[] = [
+  { id: 'pin-point-on-map', title: 'Pin Point on Map', category: 'SOLO', fee: 200 },
+  { id: 'survival-saga', title: 'Survival Saga', category: 'SOLO', fee: 200 },
+  { id: 'glyph-matrix', title: 'Glyph Matrix', category: 'SOLO', fee: 200 },
+  { id: 'obstacle-ground', title: 'Obstacle Ground', category: 'SOLO', fee: 300 },
+  { id: 'tetris', title: 'Tetris', category: 'SOLO', fee: 150 },
+  { id: 'lensation', title: 'Lensation', category: 'SOLO', fee: 200 },
+  { id: 'operation-la-signora', title: 'Operation: La Signora', category: 'SIGNATURE', fee: 300 },
+  { id: 'bingo', title: 'Bingo', category: 'TEAM', fee: 300 },
+  { id: 'tic-tac-toe', title: 'Tic Tac Toe', category: 'TEAM', fee: 300 },
+  { id: 'futsal', title: 'Futsal', category: 'SLOT LIMITED', fee: 1000 },
+  { id: 'blitzball', title: 'Blitzball', category: 'SLOT LIMITED', fee: 400 },
+  { id: 'pacman', title: 'Pacman', category: 'SLOT LIMITED', fee: 150 },
+];
+
+async function resolveAuthoritativeSegment(
+  rawSegmentId: string,
+  rawSegmentTitle: string,
+): Promise<CatalogSegmentDef> {
+  const idClean = rawSegmentId.trim().toLowerCase();
+  const titleClean = rawSegmentTitle.trim().toLowerCase();
+
+  let catalog: CatalogSegmentDef[] = [...DEFAULT_NAF9_SEGMENT_CATALOG];
+  try {
+    const [row] = await db
+      .select({ data: siteSections.data })
+      .from(siteSections)
+      .where(eq(siteSections.key, 'naf-9'))
+      .limit(1);
+    const rawSegs =
+      row?.data && typeof row.data === 'object' && Array.isArray((row.data as Record<string, unknown>)['segments'])
+        ? ((row.data as Record<string, unknown>)['segments'] as unknown[])
+        : [];
+    const parsed: CatalogSegmentDef[] = [];
+    for (const item of rawSegs) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      const id = typeof rec['id'] === 'string' ? rec['id'].trim() : '';
+      const title = typeof rec['title'] === 'string' ? rec['title'].trim() : '';
+      const category = typeof rec['category'] === 'string' ? rec['category'].trim().toUpperCase() : 'INDOOR';
+      const feeNum = Number(rec['fee']);
+      if (id && title && Number.isFinite(feeNum) && feeNum >= 0) {
+        parsed.push({
+          id: id.slice(0, 60),
+          title: title.slice(0, 80),
+          category: (category || 'INDOOR').slice(0, 20),
+          fee: Math.max(0, Math.min(50000, Math.round(feeNum))),
+        });
+      }
+    }
+    if (parsed.length > 0) {
+      catalog = parsed;
+    }
+  } catch {
+    /* keep default catalog if siteSections lookup fails */
+  }
+
+  const matched = catalog.find(
+    (s) => (idClean && s.id.toLowerCase() === idClean) || (titleClean && s.title.toLowerCase() === titleClean),
+  );
+  if (!matched) {
+    throw new Error('Selected segment is not available for registration.');
+  }
+  return matched;
+}
+
 export async function createNaf9Registration(
   ownerUid: string,
   ownerEmail: string,
@@ -770,12 +978,49 @@ export async function createNaf9Registration(
 
   const participantName = input.participantName.trim().slice(0, 120);
   const institutionName = input.institutionName.trim().slice(0, 160);
-  const segmentTitle = input.segmentTitle.trim().slice(0, 80);
-  const segmentId = input.segmentId.trim().slice(0, 60) || segmentTitle.toLowerCase().replace(/\s+/g, '-');
-  const amount = Math.max(0, Math.min(50000, Math.round(Number(input.amount) || 0)));
+  const classBatch = (input.classBatch || '').trim().slice(0, 40);
+  const phone = (input.phone || '').trim().slice(0, 40);
 
-  if (!participantName || !institutionName || !segmentTitle) {
-    throw new Error('Participant name, institution, and segment are required.');
+  if (!participantName || !institutionName) {
+    throw new Error('Participant name and institution are required.');
+  }
+  if (!phone || phone.replace(/\D/g, '').length < 6) {
+    throw new Error('Please enter a valid contact phone number.');
+  }
+
+  // Always derive authoritative fee, title, and category on the server
+  const authSeg = await resolveAuthoritativeSegment(input.segmentId || '', input.segmentTitle || '');
+  const segmentId = authSeg.id;
+  const segmentTitle = authSeg.title;
+  const segmentCategory = authSeg.category;
+  const amount = authSeg.fee;
+
+  const existingActiveForUser = await db
+    .select({
+      id: naf9Registrations.id,
+      status: naf9Registrations.status,
+      participantName: naf9Registrations.participantName,
+    })
+    .from(naf9Registrations)
+    .where(
+      and(
+        eq(naf9Registrations.ownerUid, ownerUid),
+        eq(naf9Registrations.segmentId, segmentId),
+        inArray(naf9Registrations.status, ['pending', 'verified']),
+      ),
+    )
+    .limit(10);
+
+  if (amount === 0 && existingActiveForUser.length > 0) {
+    throw new Error(`You already have an active registration for ${segmentTitle}.`);
+  }
+  const normalizedApplicant = participantName.toLowerCase();
+  if (
+    existingActiveForUser.some(
+      (row) => row.status === 'pending' && row.participantName.trim().toLowerCase() === normalizedApplicant,
+    )
+  ) {
+    throw new Error(`A pending registration for ${segmentTitle} under ${participantName} already exists.`);
   }
 
   const verifiedPay = await validatePaymentInput(
@@ -801,11 +1046,11 @@ export async function createNaf9Registration(
         ownerEmail: ownerEmail.trim().toLowerCase().slice(0, 160),
         participantName,
         institutionName,
-        classBatch: (input.classBatch || '').trim().slice(0, 40),
-        phone: (input.phone || '').trim().slice(0, 40),
+        classBatch,
+        phone,
         segmentId,
         segmentTitle,
-        segmentCategory: (input.segmentCategory || 'INDOOR').trim().toUpperCase().slice(0, 20),
+        segmentCategory,
         amount,
         paymentMethod: verifiedPay.methodName,
         senderNumber: verifiedPay.senderNumber,
@@ -864,74 +1109,152 @@ export async function getMyNaf9PortalData(ownerUid: string) {
   }
 
   const verifiedRegs = regs.filter((r) => r.status === 'verified');
-  let ticket: {
+  type PortalTicketData = {
     ticketId: string;
+    passType: PassGroupType;
+    passLabel: string;
+    accessTier: string;
     participantName: string;
     institutionName: string;
     classBatch: string;
+    maskedEmail: string;
+    teamMembers: string;
+    issuedDate: string;
     totalPaid: number;
-    verifiedSegments: { title: string; category: string; amount: number }[];
+    verifiedSegments: {
+      title: string;
+      category: string;
+      amount: number;
+      regId: string;
+      segmentId: string;
+    }[];
     checkedIn: boolean;
     scannedAt: string | null;
     scannedBy: string | null;
-  } | null = null;
+  };
+
+  let activeRegs = regs;
+  const tickets: PortalTicketData[] = [];
 
   if (verifiedRegs.length > 0) {
-    let ticketId = verifiedRegs.find((r) => r.ticketId)?.ticketId || null;
-    if (!ticketId) {
-      ticketId = await syncUnifiedParticipantPass(ownerUid);
+    // Check if any verified reg is missing a ticketId OR two distinct groups share the same ticketId
+    const seenTicketGroups = new Map<string, string>();
+    let needsResync = false;
+    for (const r of verifiedRegs) {
+      if (!r.ticketId) {
+        needsResync = true;
+        break;
+      }
+      const g = classifyRegistrationPassGroup(r);
+      const prevGroup = seenTicketGroups.get(r.ticketId);
+      if (prevGroup && prevGroup !== g.groupKey) {
+        needsResync = true;
+        break;
+      }
+      seenTicketGroups.set(r.ticketId, g.groupKey);
     }
-    if (ticketId) {
-      const [part] = await db
-        .select()
-        .from(participants)
-        .where(eq(participants.ticketId, ticketId))
-        .limit(1);
 
-      const primary = verifiedRegs[0]!;
-      ticket = {
+    if (needsResync) {
+      await syncParticipantPasses(ownerUid);
+      activeRegs = await db
+        .select()
+        .from(naf9Registrations)
+        .where(eq(naf9Registrations.ownerUid, ownerUid))
+        .orderBy(desc(naf9Registrations.createdAt));
+    }
+
+    const activeVerified = activeRegs.filter((r) => r.status === 'verified' && r.ticketId);
+    const byGroup = new Map<string, { spec: PassGroupSpec; regs: typeof activeVerified }>();
+    for (const r of activeVerified) {
+      const spec = classifyRegistrationPassGroup(r);
+      const existing = byGroup.get(spec.groupKey);
+      if (existing) {
+        existing.regs.push(r);
+      } else {
+        byGroup.set(spec.groupKey, { spec, regs: [r] });
+      }
+    }
+
+    const allTicketIds = [...new Set(activeVerified.map((r) => r.ticketId!).filter(Boolean))];
+    const partRows =
+      allTicketIds.length > 0
+        ? await db.select().from(participants).where(inArray(participants.ticketId, allTicketIds))
+        : [];
+    const partMap = new Map(partRows.map((p) => [p.ticketId, p]));
+
+    const rank: Record<PassGroupType, number> = { solo: 0, signature: 1, team: 2 };
+    const orderedGroups = [...byGroup.values()].sort(
+      (a, b) => rank[a.spec.passType] - rank[b.spec.passType],
+    );
+
+    for (const g of orderedGroups) {
+      const primary = g.regs[0]!;
+      const ticketId = primary.ticketId!;
+      const part = partMap.get(ticketId);
+      const accessTier =
+        g.spec.passType === 'signature'
+          ? 'Signature Flagship · VIP'
+          : g.spec.passType === 'team'
+            ? `Team Pass · ${primary.segmentTitle}`.slice(0, 28)
+            : 'Day 1 & 2 · All Solo';
+
+      tickets.push({
         ticketId,
+        passType: g.spec.passType,
+        passLabel: g.spec.passLabel,
+        accessTier,
         participantName: primary.participantName,
         institutionName: primary.institutionName,
         classBatch: primary.classBatch,
-        totalPaid: verifiedRegs.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
-        verifiedSegments: verifiedRegs.map((r) => ({
+        maskedEmail: maskEmailAddress(primary.ownerEmail),
+        teamMembers: g.spec.passType === 'solo' ? '' : (primary.teamMembers || '').trim(),
+        issuedDate: formatIssuedDate(part?.createdAt || primary.verifiedAt || primary.createdAt),
+        totalPaid: g.regs.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
+        verifiedSegments: g.regs.map((r) => ({
           title: r.segmentTitle,
           category: r.segmentCategory,
           amount: r.amount,
+          regId: r.regId,
+          segmentId: r.segmentId,
         })),
         checkedIn: part?.status === 'checked_in',
         scannedAt: part?.scannedAt ? part.scannedAt.toISOString() : null,
         scannedBy: part?.scannedBy ?? null,
-      };
+      });
     }
   }
 
   return {
-    ticket,
-    registrations: regs.map((r) => ({
-      id: r.id,
-      regId: r.regId,
-      participantName: r.participantName,
-      institutionName: r.institutionName,
-      classBatch: r.classBatch,
-      phone: r.phone,
-      segmentId: r.segmentId,
-      segmentTitle: r.segmentTitle,
-      segmentCategory: r.segmentCategory,
-      amount: r.amount,
-      paymentMethod: r.paymentMethod,
-      senderNumber: r.senderNumber,
-      trxId: r.trxId,
-      teamMembers: r.teamMembers,
-      status: r.status,
-      rejectionReason: r.rejectionReason,
-      ticketId: r.ticketId,
-      isLensation: isLensationSegment(r.segmentTitle, r.segmentId),
-      submissions: subsByReg.get(r.id) || [],
-      createdAt: r.createdAt.toISOString(),
-      updatedAt: r.updatedAt.toISOString(),
-    })),
+    ticket: tickets[0] ?? null,
+    tickets,
+    registrations: activeRegs.map((r) => {
+      const passSpec = classifyRegistrationPassGroup(r);
+      return {
+        id: r.id,
+        regId: r.regId,
+        participantName: r.participantName,
+        institutionName: r.institutionName,
+        classBatch: r.classBatch,
+        phone: r.phone,
+        segmentId: r.segmentId,
+        segmentTitle: r.segmentTitle,
+        segmentCategory: r.segmentCategory,
+        passType: passSpec.passType,
+        passLabel: passSpec.passLabel,
+        amount: r.amount,
+        paymentMethod: r.paymentMethod,
+        senderNumber: r.senderNumber,
+        trxId: r.trxId,
+        teamMembers: r.teamMembers,
+        status: r.status,
+        rejectionReason: r.rejectionReason,
+        ticketId: r.ticketId,
+        isLensation: isLensationSegment(r.segmentTitle, r.segmentId),
+        submissions: subsByReg.get(r.id) || [],
+        createdAt: r.createdAt.toISOString(),
+        updatedAt: r.updatedAt.toISOString(),
+      };
+    }),
   };
 }
 
@@ -1116,7 +1439,7 @@ export async function addNaf9DriveSubmission(
       };
 
   const fileMime = payload.mimeType
-    ? sanitizeMimeType(payload.mimeType, 'application/octet-stream')
+    ? assertSafeUploadMimeType('lensation', sanitizeMimeType(payload.mimeType, 'application/octet-stream'))
     : 'text/uri-list';
   const fileSize = sanitizeFileSize(payload.fileSize);
   const rawName = String(payload.fileName || '').trim();
@@ -1369,7 +1692,8 @@ export async function verifyRegistrationPayment(
   });
 
   const { reg, refAward } = txResult;
-  const ticketId = await syncUnifiedParticipantPass(reg.ownerUid);
+  const passSync = await syncParticipantPasses(reg.ownerUid);
+  const ticketId = passSync.regTicketMap.get(reg.id) || passSync.primaryTicketId;
 
   let emailResult: {
     emailSent: boolean;
@@ -1415,7 +1739,8 @@ export async function resendRegistrationTicketEmailAdmin(
     throw new Error('Payment must be verified before sending the ticket pass email.');
   }
 
-  const ticketId = reg.ticketId || (await syncUnifiedParticipantPass(reg.ownerUid));
+  const passSync = await syncParticipantPasses(reg.ownerUid);
+  const ticketId = passSync.regTicketMap.get(reg.id) || reg.ticketId || passSync.primaryTicketId;
   if (!ticketId) {
     throw new Error('Ticket pass is not ready for this registration.');
   }

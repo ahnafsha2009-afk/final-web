@@ -133,6 +133,8 @@ export function sanitizeDriveFileId(raw: unknown): string {
   return DRIVE_FILE_ID_REGEX.test(trimmed) ? trimmed : '';
 }
 
+const BLOCKED_URL_HOSTS = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[::1\]|::1$|metadata\.google\.internal$)/i;
+
 export function validateSafeHttpsUrl(raw: unknown, fieldName = 'URL'): string {
   const trimmed = String(raw || '').trim();
   if (!trimmed) {
@@ -147,8 +149,16 @@ export function validateSafeHttpsUrl(raw: unknown, fieldName = 'URL'): string {
   } catch {
     throw new Error(`Please enter a valid https:// ${fieldName}.`);
   }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
-    throw new Error(`Only secure https:// links are allowed for ${fieldName}.`);
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.username ||
+    parsed.password ||
+    !parsed.hostname ||
+    BLOCKED_URL_HOSTS.test(parsed.hostname.toLowerCase()) ||
+    parsed.hostname.toLowerCase().endsWith('.local') ||
+    parsed.hostname.toLowerCase().endsWith('.internal')
+  ) {
+    throw new Error(`Only secure public https:// links are allowed for ${fieldName}.`);
   }
   return parsed.toString().slice(0, 1000);
 }
@@ -242,6 +252,42 @@ export function sanitizeMimeType(raw: unknown, fallback = 'application/octet-str
     return fallback;
   }
   return clean.slice(0, 120);
+}
+
+const DISALLOWED_UPLOAD_MIMES = new Set([
+  'image/svg+xml',
+  'text/html',
+  'application/xhtml+xml',
+  'application/javascript',
+  'text/javascript',
+  'application/x-msdownload',
+  'application/x-sh',
+  'text/x-shellscript',
+]);
+
+export function assertSafeUploadMimeType(uploadType: 'ca' | 'lensation', mimeType: string): string {
+  const clean = sanitizeMimeType(mimeType, 'application/octet-stream');
+  if (DISALLOWED_UPLOAD_MIMES.has(clean) || clean.startsWith('text/')) {
+    throw new Error('Unsupported or unsafe file type.');
+  }
+  if (uploadType === 'ca') {
+    if (!clean.startsWith('image/')) {
+      throw new Error('CA profile photo must be an image file (JPG, PNG, WEBP, HEIC).');
+    }
+    return clean;
+  }
+  const allowedLensation =
+    clean.startsWith('image/') ||
+    clean === 'application/pdf' ||
+    clean === 'application/zip' ||
+    clean === 'application/x-zip-compressed' ||
+    clean === 'video/mp4' ||
+    clean === 'video/quicktime' ||
+    clean === 'application/octet-stream';
+  if (!allowedLensation) {
+    throw new Error('Lensation uploads only allow image, RAW, PDF, ZIP, or MP4/MOV files.');
+  }
+  return clean;
 }
 
 export function sanitizeFileSize(raw: unknown): number {

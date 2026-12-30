@@ -11,16 +11,79 @@ import {
 } from './schema.ts';
 
 export function getSuperAdminEmail(): string {
-  return (process.env['SUPER_ADMIN_EMAIL'] || 'ahnafsha2009@gmail.com').trim().toLowerCase();
+  return (process.env['SUPER_ADMIN_EMAIL'] || '').trim().toLowerCase();
 }
 
-export function sanitizeAllowedPages(input: unknown): SectionKey[] {
+export const CUSTOM_PAGES_REGISTRY_KEY = '__site_pages__';
+
+export interface CustomPageMeta {
+  key: string;
+  label: string;
+  title: string;
+  subtitle: string;
+  showInNav: boolean;
+  showInFooter: boolean;
+  createdAt: string;
+}
+
+export function slugifyCustomPageKey(raw: string): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 36);
+  if (!cleaned) return '';
+  return cleaned.startsWith('custom-') ? cleaned : `custom-${cleaned}`;
+}
+
+export async function getCustomPagesRegistry(): Promise<CustomPageMeta[]> {
+  try {
+    const [row] = await db
+      .select({ data: siteSections.data })
+      .from(siteSections)
+      .where(eq(siteSections.key, CUSTOM_PAGES_REGISTRY_KEY))
+      .limit(1);
+    const list = row?.data && Array.isArray((row.data as Record<string, unknown>)['pages'])
+      ? ((row.data as Record<string, unknown>)['pages'] as unknown[])
+      : [];
+    const out: CustomPageMeta[] = [];
+    const seen = new Set<string>();
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const key = typeof obj['key'] === 'string' ? slugifyCustomPageKey(obj['key']) : '';
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        key,
+        label: typeof obj['label'] === 'string' && obj['label'].trim() ? obj['label'].trim().slice(0, 40) : key,
+        title: typeof obj['title'] === 'string' && obj['title'].trim() ? obj['title'].trim().slice(0, 120) : (typeof obj['label'] === 'string' ? obj['label'].trim() : key),
+        subtitle: typeof obj['subtitle'] === 'string' ? obj['subtitle'].trim().slice(0, 300) : '',
+        showInNav: obj['showInNav'] !== false,
+        showInFooter: obj['showInFooter'] !== false,
+        createdAt: typeof obj['createdAt'] === 'string' ? obj['createdAt'] : new Date().toISOString(),
+      });
+    }
+    return out;
+  } catch (error) {
+    console.error('Failed to load custom pages registry:', error);
+    return [];
+  }
+}
+
+export async function getValidSectionKeys(): Promise<string[]> {
+  const custom = await getCustomPagesRegistry();
+  return [...ALLOWED_SECTION_KEYS, ...custom.map((p) => p.key)];
+}
+
+export function sanitizeAllowedPages(input: unknown, validKeys?: Iterable<string>): string[] {
   if (!Array.isArray(input)) return [];
-  const validSet = new Set<string>(ALLOWED_SECTION_KEYS);
-  const out = new Set<SectionKey>();
+  const validSet = new Set<string>(validKeys || ALLOWED_SECTION_KEYS);
+  const out = new Set<string>();
   for (const item of input) {
     if (typeof item === 'string' && validSet.has(item)) {
-      out.add(item as SectionKey);
+      out.add(item);
     }
   }
   return [...out];
@@ -176,7 +239,8 @@ export async function upsertSubAdmin(
     throw new Error('Main Admin access cannot be modified or restricted.');
   }
 
-  const allowedPages = active ? sanitizeAllowedPages(allowedPagesInput) : [];
+  const validKeys = active ? await getValidSectionKeys() : [];
+  const allowedPages = active ? sanitizeAllowedPages(allowedPagesInput, validKeys) : [];
   const nextRole: UserRole = active && allowedPages.length > 0 ? 'sub_admin' : 'viewer';
 
   try {
@@ -284,7 +348,7 @@ export async function listAuditLogs() {
 
 export async function getAllSiteSections() {
   try {
-    return await db.select().from(siteSections).limit(32);
+    return await db.select().from(siteSections).limit(100);
   } catch (error) {
     console.error('Failed to fetch site sections:', error);
     throw new Error('Failed to load site content.', { cause: error });
@@ -292,7 +356,7 @@ export async function getAllSiteSections() {
 }
 
 export async function saveSiteSection(
-  key: SectionKey,
+  key: SectionKey | string,
   data: Record<string, unknown>,
   actorEmail: string,
   actorUid: string,
@@ -322,6 +386,195 @@ export async function saveSiteSection(
     console.error('Failed to save site section:', error);
     throw new Error('Failed to save section content.', { cause: error });
   }
+}
+
+export async function createCustomPageAdmin(
+  input: {
+    label: string;
+    slug?: string;
+    title?: string;
+    subtitle?: string;
+    showInNav?: boolean;
+    showInFooter?: boolean;
+  },
+  actorEmail: string,
+  actorUid: string,
+): Promise<{ page: CustomPageMeta; pages: CustomPageMeta[] }> {
+  const label = String(input.label || '').trim().slice(0, 40);
+  if (!label || label.length < 2) {
+    throw new Error('Please enter a page name (at least 2 characters).');
+  }
+  const key = slugifyCustomPageKey(input.slug || label);
+  if (!key || key === 'custom-' || key.length < 9) {
+    throw new Error('Please enter a valid page name or URL slug (letters/numbers).');
+  }
+  if ((ALLOWED_SECTION_KEYS as readonly string[]).includes(key)) {
+    throw new Error('That page key is reserved by a built-in page.');
+  }
+
+  const pages = await getCustomPagesRegistry();
+  if (pages.some((p) => p.key === key)) {
+    throw new Error(`A page with link "#${key}" already exists.`);
+  }
+  if (pages.length >= 25) {
+    throw new Error('Maximum of 25 custom pages reached.');
+  }
+
+  const newPage: CustomPageMeta = {
+    key,
+    label,
+    title: String(input.title || label).trim().slice(0, 120) || label,
+    subtitle: String(input.subtitle || '').trim().slice(0, 300),
+    showInNav: input.showInNav !== false,
+    showInFooter: input.showInFooter !== false,
+    createdAt: new Date().toISOString(),
+  };
+  const nextPages = [...pages, newPage];
+
+  await db
+    .insert(siteSections)
+    .values({
+      key: CUSTOM_PAGES_REGISTRY_KEY,
+      data: { pages: nextPages },
+      updatedBy: actorEmail,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: siteSections.key,
+      set: {
+        data: { pages: nextPages },
+        updatedBy: actorEmail,
+        updatedAt: new Date(),
+      },
+    });
+
+  await db
+    .insert(siteSections)
+    .values({
+      key,
+      data: {
+        kicker: 'NDOBAC Information',
+        heading: newPage.title,
+        subtitle: newPage.subtitle || 'Edit every heading, paragraph, photo, and button on this page from the Admin Panel.',
+        banner: '',
+        ctaLabel: '',
+        ctaHref: '',
+        sections: [
+          {
+            title: 'Section Heading',
+            body: 'Add your content here from the Admin Panel. You can add as many sections, images, and action buttons as you need.',
+            image: '',
+            buttonLabel: '',
+            buttonHref: '',
+          },
+        ],
+      },
+      updatedBy: actorEmail,
+      updatedAt: new Date(),
+    })
+    .onConflictDoNothing();
+
+  await logAuditEvent(actorEmail, actorUid, 'create_custom_page', key, `Created page "${label}"`);
+  return { page: newPage, pages: nextPages };
+}
+
+export async function updateCustomPageMetaAdmin(
+  keyInput: string,
+  patch: {
+    label?: string;
+    title?: string;
+    subtitle?: string;
+    showInNav?: boolean;
+    showInFooter?: boolean;
+  },
+  actorEmail: string,
+  actorUid: string,
+): Promise<{ page: CustomPageMeta; pages: CustomPageMeta[] }> {
+  const key = slugifyCustomPageKey(keyInput);
+  const pages = await getCustomPagesRegistry();
+  const idx = pages.findIndex((p) => p.key === key);
+  if (idx === -1) {
+    throw new Error('Custom page not found.');
+  }
+  const cur = pages[idx]!;
+  const updated: CustomPageMeta = {
+    ...cur,
+    label: typeof patch.label === 'string' && patch.label.trim() ? patch.label.trim().slice(0, 40) : cur.label,
+    title: typeof patch.title === 'string' && patch.title.trim() ? patch.title.trim().slice(0, 120) : cur.title,
+    subtitle: typeof patch.subtitle === 'string' ? patch.subtitle.trim().slice(0, 300) : cur.subtitle,
+    showInNav: typeof patch.showInNav === 'boolean' ? patch.showInNav : cur.showInNav,
+    showInFooter: typeof patch.showInFooter === 'boolean' ? patch.showInFooter : cur.showInFooter,
+  };
+  const nextPages = [...pages];
+  nextPages[idx] = updated;
+
+  await db
+    .insert(siteSections)
+    .values({
+      key: CUSTOM_PAGES_REGISTRY_KEY,
+      data: { pages: nextPages },
+      updatedBy: actorEmail,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: siteSections.key,
+      set: {
+        data: { pages: nextPages },
+        updatedBy: actorEmail,
+        updatedAt: new Date(),
+      },
+    });
+
+  await logAuditEvent(actorEmail, actorUid, 'update_custom_page', key, `Updated meta for "${updated.label}"`);
+  return { page: updated, pages: nextPages };
+}
+
+export async function deleteCustomPageAdmin(
+  keyInput: string,
+  actorEmail: string,
+  actorUid: string,
+): Promise<CustomPageMeta[]> {
+  const key = slugifyCustomPageKey(keyInput);
+  const pages = await getCustomPagesRegistry();
+  const nextPages = pages.filter((p) => p.key !== key);
+  if (nextPages.length === pages.length) {
+    throw new Error('Custom page not found.');
+  }
+
+  await db
+    .insert(siteSections)
+    .values({
+      key: CUSTOM_PAGES_REGISTRY_KEY,
+      data: { pages: nextPages },
+      updatedBy: actorEmail,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: siteSections.key,
+      set: {
+        data: { pages: nextPages },
+        updatedBy: actorEmail,
+        updatedAt: new Date(),
+      },
+    });
+
+  await db.delete(siteSections).where(eq(siteSections.key, key));
+
+  // Remove the deleted page key from any sub-admin allowedPages lists cleanly
+  const allUsers = await db.select().from(users);
+  for (const u of allUsers) {
+    if (u.role === 'super_admin') continue;
+    if (Array.isArray(u.allowedPages) && u.allowedPages.includes(key)) {
+      const cleaned = u.allowedPages.filter((pk) => pk !== key);
+      await db
+        .update(users)
+        .set({ allowedPages: cleaned, updatedAt: new Date() })
+        .where(eq(users.id, u.id));
+    }
+  }
+
+  await logAuditEvent(actorEmail, actorUid, 'delete_custom_page', key, 'Deleted custom page');
+  return nextPages;
 }
 
 export async function getMyAccessRequest(uid: string) {
@@ -419,7 +672,8 @@ export async function approveAccessRequest(
   actorEmail: string,
   actorUid: string,
 ) {
-  const allowedPages = sanitizeAllowedPages(allowedPagesInput);
+  const validKeys = await getValidSectionKeys();
+  const allowedPages = sanitizeAllowedPages(allowedPagesInput, validKeys);
   if (allowedPages.length === 0) {
     throw new Error('Select at least one page before approving access.');
   }

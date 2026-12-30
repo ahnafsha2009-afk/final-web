@@ -1,7 +1,85 @@
 import { jsPDF } from 'jspdf';
 import type { UnifiedTicket } from '../admin-auth.ts';
 
-export function generateUnifiedTicketPdf(ticket: UnifiedTicket): void {
+async function inlineImageAsDataUrl(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Failed to read image blob'));
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function rasterizeSvgToPngDataUrl(svgEl: SVGSVGElement, scale = 3): Promise<string | null> {
+  try {
+    const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('width', '920');
+    clone.setAttribute('height', '472');
+
+    // Inline local raster logos so canvas never taints during export
+    const imgs = [...clone.querySelectorAll('image')];
+    await Promise.all(
+      imgs.map(async (imgEl) => {
+        const href = imgEl.getAttribute('href') || imgEl.getAttribute('xlink:href') || '';
+        if (!href || href.startsWith('data:')) return;
+        const dataUrl = await inlineImageAsDataUrl(href);
+        if (dataUrl) {
+          imgEl.setAttribute('href', dataUrl);
+          imgEl.removeAttribute('xlink:href');
+        }
+      }),
+    );
+
+    const serialized = new XMLSerializer().serializeToString(clone);
+    const svgBlob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' });
+    const objUrl = URL.createObjectURL(svgBlob);
+
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('SVG image decode failed'));
+        el.src = objUrl;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = 920 * scale;
+      canvas.height = 472 * scale;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/png');
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+  } catch {
+    return null;
+  }
+}
+
+export async function generateUnifiedTicketPdf(
+  ticket: UnifiedTicket,
+  svgEl?: SVGSVGElement | null,
+): Promise<void> {
+  const passSlug = (ticket.passType || 'solo').toUpperCase();
+  if (svgEl) {
+    const pngDataUrl = await rasterizeSvgToPngDataUrl(svgEl, 3);
+    if (pngDataUrl) {
+      const widthMm = 216;
+      const heightMm = Number(((widthMm * 472) / 920).toFixed(2));
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [widthMm, heightMm] });
+      doc.addImage(pngDataUrl, 'PNG', 0, 0, widthMm, heightMm, undefined, 'FAST');
+      doc.save(`NDOBAC-9th-NAF-${passSlug}-${ticket.ticketId}.pdf`);
+      return;
+    }
+  }
+
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [210, 108] });
 
   // Cream main ticket background

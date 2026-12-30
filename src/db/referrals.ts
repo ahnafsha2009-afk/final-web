@@ -131,6 +131,22 @@ export async function ensureReferralSchemaReady(): Promise<void> {
         await client.query(`ALTER TABLE public.referral_points_settings ENABLE ROW LEVEL SECURITY`).catch(() => {});
         await client.query(`ALTER TABLE public.club_member_referrals ENABLE ROW LEVEL SECURITY`).catch(() => {});
         await client.query(`ALTER TABLE public.referral_point_ledger ENABLE ROW LEVEL SECURITY`).catch(() => {});
+        await client.query(`
+          DO $$
+          DECLARE r text;
+          BEGIN
+            REVOKE ALL ON TABLE public.referral_points_settings FROM PUBLIC;
+            REVOKE ALL ON TABLE public.club_member_referrals FROM PUBLIC;
+            REVOKE ALL ON TABLE public.referral_point_ledger FROM PUBLIC;
+            FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+              IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+                EXECUTE format('REVOKE ALL ON TABLE public.referral_points_settings FROM %I;', r);
+                EXECUTE format('REVOKE ALL ON TABLE public.club_member_referrals FROM %I;', r);
+                EXECUTE format('REVOKE ALL ON TABLE public.referral_point_ledger FROM %I;', r);
+              END IF;
+            END LOOP;
+          END $$;
+        `).catch(() => {});
       } finally {
         client.release();
       }

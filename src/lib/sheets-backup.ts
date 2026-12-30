@@ -24,6 +24,21 @@ const state: {
 
 let activePromise: Promise<SheetsBackupSyncStatus> | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+let outdatedBackoffUntil = 0;
+
+const OUTDATED_BACKOFF_MS = 30 * 60 * 1000;
+const OUTDATED_DEPLOYMENT_MSG =
+  'Deployed Google Apps Script Web App is missing the CA Sheets backup handler. Copy the latest docs/gas-upload-webapp.gs into Apps Script, set CA_BACKUP_SHEET_ID in Script Properties, and deploy a New version.';
+const SHEETS_SCOPE_MISSING_MSG =
+  'Apps Script lacks Google Sheets permission. In Apps Script Editor, copy latest docs/gas-upload-webapp.gs, select authorizeBackupPermissions and click Run -> Review permissions -> Allow, then Deploy -> Manage deployments -> Edit -> New version.';
+
+function isOutdatedDeploymentError(msg: string): boolean {
+  return /missing upload authorization token/i.test(msg);
+}
+
+function isMissingSheetsScopeError(msg: string): boolean {
+  return /auth\/spreadsheets|SpreadsheetApp\.openById/i.test(msg);
+}
 
 function isPrivateOrBlockedHost(hostname: string): boolean {
   const lower = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
@@ -54,13 +69,22 @@ function isPrivateOrBlockedHost(hostname: string): boolean {
   return false;
 }
 
+function sanitizeSheetBackupCell(val: unknown): string {
+  const s = String(val ?? '');
+  if (!s) return '';
+  if (/^[\s\u00A0]*[=+\-@\t\r]/.test(s)) {
+    return `'${s}`;
+  }
+  return s;
+}
+
 function getSheetsWebhookConfig(): { enabled: boolean; url: string; secret: string } {
   const dedicatedUrl = (process.env['GAS_SHEETS_WEBHOOK_URL'] || '').trim();
   const fallbackUploadUrl = (process.env['GAS_UPLOAD_URL'] || '').trim();
   const rawUrl = dedicatedUrl || fallbackUploadUrl;
   const secret = (process.env['GAS_SHEETS_SECRET'] || process.env['GAS_UPLOAD_SECRET'] || '').trim();
 
-  if (!rawUrl) {
+  if (!rawUrl || !secret) {
     return { enabled: false, url: '', secret: '' };
   }
 
@@ -89,7 +113,7 @@ function createBackupSyncToken(secret: string): string {
     exp: now + 5 * 60 * 1000,
   };
   const payloadB64 = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url');
-  const sigB64 = secret ? crypto.createHmac('sha256', secret).update(payloadB64, 'utf8').digest('base64url') : 'unauthorized';
+  const sigB64 = crypto.createHmac('sha256', secret).update(payloadB64, 'utf8').digest('base64url');
   return `${payloadB64}.${sigB64}`;
 }
 
@@ -108,9 +132,12 @@ export function getSheetsBackupStatus(): SheetsBackupSyncStatus {
  * Strictly one-way backup sync: PostgreSQL/Supabase -> Google Sheets backup webhook.
  * Never reads from Sheets and never mutates live DB records.
  */
-export function runOneWayCaSheetsBackupSync(): Promise<SheetsBackupSyncStatus> {
+export function runOneWayCaSheetsBackupSync(options?: { background?: boolean }): Promise<SheetsBackupSyncStatus> {
   const cfg = getSheetsWebhookConfig();
   if (!cfg.enabled) {
+    return Promise.resolve(getSheetsBackupStatus());
+  }
+  if (options?.background && Date.now() < outdatedBackoffUntil) {
     return Promise.resolve(getSheetsBackupStatus());
   }
   if (activePromise) return activePromise;
@@ -123,6 +150,10 @@ export function runOneWayCaSheetsBackupSync(): Promise<SheetsBackupSyncStatus> {
       const snapshot = await buildCaExportSnapshotAdmin();
       const syncToken = createBackupSyncToken(cfg.secret);
       const controller = new AbortController();
+      const safeHeaders = snapshot.headers.map((h) => sanitizeSheetBackupCell(h));
+      const safeRows = snapshot.rows.map((row) =>
+        Array.isArray(row) ? row.map((cell) => sanitizeSheetBackupCell(cell)) : [],
+      );
       const timeout = setTimeout(() => controller.abort(), 20_000);
       try {
         const res = await fetch(cfg.url, {
@@ -132,8 +163,8 @@ export function runOneWayCaSheetsBackupSync(): Promise<SheetsBackupSyncStatus> {
             action: 'sync_ca_backup',
             syncToken,
             generatedAt: new Date().toISOString(),
-            headers: snapshot.headers,
-            rows: snapshot.rows,
+            headers: safeHeaders,
+            rows: safeRows,
           }),
           signal: controller.signal,
         });
@@ -149,12 +180,26 @@ export function runOneWayCaSheetsBackupSync(): Promise<SheetsBackupSyncStatus> {
             typeof body['error'] === 'string' && body['error'].trim()
               ? body['error'].trim()
               : `Sheets backup failed (HTTP ${res.status}).`;
+          if (isOutdatedDeploymentError(msg) || isMissingSheetsScopeError(msg)) {
+            const friendly = isMissingSheetsScopeError(msg)
+              ? SHEETS_SCOPE_MISSING_MSG
+              : OUTDATED_DEPLOYMENT_MSG;
+            const wasBackedOff = Date.now() < outdatedBackoffUntil;
+            outdatedBackoffUntil = Date.now() + OUTDATED_BACKOFF_MS;
+            state.state = 'error';
+            state.lastError = friendly;
+            if (!wasBackedOff) {
+              console.warn('One-way CA Sheets backup skipped:', friendly);
+            }
+            return getSheetsBackupStatus();
+          }
           throw new Error(msg);
         }
       } finally {
         clearTimeout(timeout);
       }
 
+      outdatedBackoffUntil = 0;
       state.state = 'ok';
       state.lastSyncAt = new Date().toISOString();
       state.lastError = null;
@@ -175,9 +220,10 @@ export function runOneWayCaSheetsBackupSync(): Promise<SheetsBackupSyncStatus> {
 export function scheduleCaSheetsBackupSync(delayMs = 5000): void {
   const cfg = getSheetsWebhookConfig();
   if (!cfg.enabled) return;
+  if (Date.now() < outdatedBackoffUntil) return;
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
-    void runOneWayCaSheetsBackupSync();
+    void runOneWayCaSheetsBackupSync({ background: true });
   }, delayMs);
 }

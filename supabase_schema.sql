@@ -318,8 +318,9 @@ CREATE INDEX IF NOT EXISTS "idx_naf9_reg_owner" ON "naf9_registrations" ("owner_
 CREATE INDEX IF NOT EXISTS "idx_naf9_reg_status" ON "naf9_registrations" ("status");
 CREATE INDEX IF NOT EXISTS "idx_naf9_reg_owner_status" ON "naf9_registrations" ("owner_uid", "status");
 CREATE INDEX IF NOT EXISTS "idx_naf9_reg_ticket" ON "naf9_registrations" ("ticket_id");
+DROP INDEX IF EXISTS "uq_naf9_reg_active_trx";
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_naf9_reg_active_trx"
-  ON "naf9_registrations" ("payment_method", "trx_id")
+  ON "naf9_registrations" ("payment_method", upper(btrim("trx_id")))
   WHERE btrim("trx_id") <> '' AND "status" IN ('pending', 'verified');
 CREATE INDEX IF NOT EXISTS "idx_participants_status" ON "participants" ("status");
 CREATE INDEX IF NOT EXISTS "idx_gate_code_pairs_status" ON "gate_code_pairs" ("status");
@@ -330,12 +331,37 @@ CREATE INDEX IF NOT EXISTS "idx_audit_logs_created" ON "audit_logs" ("created_at
 CREATE INDEX IF NOT EXISTS "idx_ca_institution_norm" ON "ca_registrations" ("institution_norm", "status");
 CREATE INDEX IF NOT EXISTS "idx_ca_status" ON "ca_registrations" ("status");
 
--- Legacy table & view security audit:
--- Lock down any leftover legacy naf_* / CMS tables and enforce security_invoker + revoke PostgREST grants on views
+-- Strict fail-closed table & function privileges (blocks direct PostgREST access via anon/authenticated roles)
 DO $$
 DECLARE
   rec record;
+  tbl text;
+  core_tables text[] := ARRAY[
+    'users',
+    'access_requests',
+    'site_sections',
+    'audit_logs',
+    'gate_code_pairs',
+    'gate_sessions',
+    'participants',
+    'naf9_registrations',
+    'naf9_submissions',
+    'payment_methods',
+    'ca_registrations'
+  ];
 BEGIN
+  FOREACH tbl IN ARRAY core_tables LOOP
+    IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = tbl) THEN
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC;', tbl);
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon;', tbl);
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        EXECUTE format('REVOKE ALL ON TABLE public.%I FROM authenticated;', tbl);
+      END IF;
+    END IF;
+  END LOOP;
+
   FOR rec IN
     SELECT tablename
     FROM pg_tables
@@ -343,6 +369,7 @@ BEGIN
       AND (tablename LIKE 'naf\_%' ESCAPE '\' OR tablename IN ('cms_sections', 'legacy_registrations'))
   LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', rec.tablename);
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC;', rec.tablename);
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
       EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon;', rec.tablename);
     END IF;

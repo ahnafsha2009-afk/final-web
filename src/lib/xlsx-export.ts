@@ -21,11 +21,11 @@ function columnLetters(zeroBasedIndex: number): string {
   return out || 'A';
 }
 
-// Neutralize leading spreadsheet formula characters if any downstream viewer converts inline strings.
+// Neutralize leading spreadsheet formula characters (even after whitespace) if any downstream viewer converts inline strings.
 function safeCellText(raw: unknown): string {
   const s = String(raw ?? '');
   if (!s) return '';
-  if (/^[=+\-@\t\r]/.test(s)) {
+  if (/^[\s\u00A0]*[=+\-@\t\r]/.test(s)) {
     return `'${s}`;
   }
   return s;

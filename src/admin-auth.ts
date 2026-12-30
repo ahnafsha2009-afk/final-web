@@ -110,6 +110,47 @@ async function readJsonResponse<T = Record<string, unknown>>(
   };
 }
 
+async function parseJsonOrThrow<T = Record<string, unknown>>(
+  res: Response,
+  endpoint: string,
+  fallbackError: string,
+): Promise<T> {
+  const parsed = await readJsonResponse<T & { error?: string }>(res, endpoint);
+  if (!parsed.ok || !parsed.isJson || !parsed.data) {
+    if (parsed.isHtml) {
+      throw new Error(
+        `Server temporarily unavailable on ${endpoint} (HTTP ${parsed.status || 'gateway'}). Please click Refresh or try again in a moment.`,
+      );
+    }
+    throw new Error(parsed.errorMessage || fallbackError);
+  }
+  return parsed.data as T;
+}
+
+async function authGetJsonWithRetry<T = Record<string, unknown>>(
+  endpoint: string,
+  fallbackError: string,
+): Promise<T> {
+  const attempt = async () => {
+    const res = await authFetch(endpoint, { cache: 'no-store' });
+    return readJsonResponse<T & { error?: string }>(res, endpoint);
+  };
+  let parsed = await attempt();
+  if (!parsed.isJson && (parsed.isHtml || parsed.status === 0 || parsed.status >= 502)) {
+    await new Promise((r) => setTimeout(r, 650));
+    parsed = await attempt();
+  }
+  if (!parsed.ok || !parsed.isJson || !parsed.data) {
+    if (parsed.isHtml) {
+      throw new Error(
+        `Temporary server connection issue while loading ${endpoint} (HTTP ${parsed.status || 'gateway'}). Please click Refresh in a moment.`,
+      );
+    }
+    throw new Error(parsed.errorMessage || fallbackError);
+  }
+  return parsed.data as T;
+}
+
 export interface AccessRequestInfo {
   id: number;
   status: 'pending' | 'approved' | 'denied';
@@ -229,14 +270,27 @@ export interface SubmissionMeta {
 
 export interface UnifiedTicket {
   ticketId: string;
+  passType?: 'solo' | 'team' | 'signature';
+  passLabel?: string;
+  accessTier?: string;
   participantName: string;
   institutionName: string;
   classBatch: string;
+  maskedEmail?: string;
+  teamMembers?: string;
+  issuedDate?: string;
   totalPaid: number;
-  verifiedSegments: { title: string; category: string; amount: number }[];
+  verifiedSegments: {
+    title: string;
+    category: string;
+    amount: number;
+    regId?: string;
+    segmentId?: string;
+  }[];
   checkedIn: boolean;
   scannedAt: string | null;
   scannedBy: string | null;
+  qrPayload?: string | null;
   qrDataUrl: string | null;
 }
 
@@ -251,6 +305,8 @@ export interface Naf9RegistrationRow {
   segmentId: string;
   segmentTitle: string;
   segmentCategory: string;
+  passType?: 'solo' | 'team' | 'signature';
+  passLabel?: string;
   amount: number;
   paymentMethod: string;
   senderNumber: string;
@@ -413,6 +469,9 @@ export interface CaRegistrationRow {
   photoFileName?: string;
   photoFileSize?: number;
   status: 'submitted' | 'selected' | 'rejected';
+  rejectionReason?: string;
+  selectionMessage?: string;
+  fbGroupUrl?: string;
   emailSentAt: string | null;
   caSelectionEmailSentAt: string | null;
   selectedBy: string | null;
@@ -533,6 +592,7 @@ declare global {
       getParticipantQr: (ticketId: string) => Promise<string>;
       getMyRegistrations: () => Promise<{
         user: { email: string; displayName: string };
+        tickets: UnifiedTicket[];
         ticket: UnifiedTicket | null;
         registrations: Naf9RegistrationRow[];
       }>;
@@ -592,7 +652,9 @@ declare global {
       ) => Promise<SubmissionMeta>;
       downloadSubmissionFile: (subId: number, fileName: string) => Promise<void>;
       deleteSubmission: (subId: number) => Promise<void>;
-      downloadTicketPdf: (ticket: UnifiedTicket) => Promise<void>;
+      downloadTicketPdf: (ticket: UnifiedTicket, svgEl?: SVGSVGElement | null) => Promise<void>;
+      renderTicketSvg: (container: HTMLElement, ticket: UnifiedTicket) => Promise<void>;
+      unmountTicketSvg: (container: HTMLElement) => Promise<void>;
       listPayments: () => Promise<{
         summary: {
           grandTotal: number;
@@ -631,6 +693,10 @@ declare global {
       deletePaymentMethod: (id: number) => Promise<void>;
       fetchSections: () => Promise<Record<string, unknown>>;
       saveSection: (key: string, data: Record<string, unknown>) => Promise<{ ok: boolean; status: number; error?: string }>;
+      listCustomPagesAdmin: () => Promise<Array<{ key: string; label: string; title: string; subtitle: string; showInNav: boolean; showInFooter: boolean; createdAt: string }>>;
+      createCustomPageAdmin: (payload: { label: string; slug?: string; title?: string; subtitle?: string; showInNav?: boolean; showInFooter?: boolean }) => Promise<{ page: { key: string; label: string; title: string; subtitle: string; showInNav: boolean; showInFooter: boolean; createdAt: string }; pages: Array<{ key: string; label: string; title: string; subtitle: string; showInNav: boolean; showInFooter: boolean; createdAt: string }> }>;
+      updateCustomPageMetaAdmin: (key: string, patch: { label?: string; title?: string; subtitle?: string; showInNav?: boolean; showInFooter?: boolean }) => Promise<{ page: { key: string; label: string; title: string; subtitle: string; showInNav: boolean; showInFooter: boolean; createdAt: string }; pages: Array<{ key: string; label: string; title: string; subtitle: string; showInNav: boolean; showInFooter: boolean; createdAt: string }> }>;
+      deleteCustomPageAdmin: (key: string) => Promise<Array<{ key: string; label: string; title: string; subtitle: string; showInNav: boolean; showInFooter: boolean; createdAt: string }>>;
       getPublicCaSettings: () => Promise<{
         formTitle: string;
         formSubtitle: string;
@@ -687,6 +753,7 @@ declare global {
         estimatedParticipants?: string;
         institutionalClubs?: string;
         extraCurricularActivities?: string;
+        customAnswers?: Record<string, string>;
         photoBase64?: string;
         photoMime?: string;
         photoFileId?: string;
@@ -735,7 +802,7 @@ declare global {
         emailSkipped?: boolean;
         emailError?: string;
       }>;
-      rejectCaAdmin: (id: number) => Promise<CaRegistrationRow>;
+      rejectCaAdmin: (id: number, reason?: string) => Promise<CaRegistrationRow>;
       getCaSettingsAdmin: () => Promise<CaSettingsConfig>;
       saveCaSettingsAdmin: (settings: Partial<CaSettingsConfig>) => Promise<CaSettingsConfig>;
       getReferralSettingsAdmin: () => Promise<ReferralSettingsConfig>;
@@ -953,40 +1020,35 @@ window.NDOBAC_AUTH = {
   },
   async listUsers() {
     const res = await authFetch('/api/admin/users');
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to load access list.');
-    return (body?.users || []) as AccessUser[];
+    const body = await parseJsonOrThrow<{ users?: AccessUser[] }>(res, '/api/admin/users', 'Failed to load access list.');
+    return (body.users || []) as AccessUser[];
   },
   async saveUser(email: string, allowedPages: string[], active: boolean) {
     const res = await authFetch('/api/admin/users', {
       method: 'POST',
       body: JSON.stringify({ email, allowedPages, active }),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to save permissions.');
-    return body.user as AccessUser;
+    const body = await parseJsonOrThrow<{ user: AccessUser }>(res, '/api/admin/users', 'Failed to save permissions.');
+    return body.user;
   },
   async revokeUser(id: number) {
     const res = await authFetch(`/api/admin/users/${id}`, { method: 'DELETE' });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to revoke access.');
+    await parseJsonOrThrow(res, `/api/admin/users/${id}`, 'Failed to revoke access.');
   },
   async requestAccess(note: string) {
     const res = await authFetch('/api/auth/request-access', {
       method: 'POST',
       body: JSON.stringify({ note }),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to submit access request.');
-    return body.accessRequest as AccessRequestInfo;
+    const body = await parseJsonOrThrow<{ accessRequest: AccessRequestInfo }>(res, '/api/auth/request-access', 'Failed to submit access request.');
+    return body.accessRequest;
   },
   async listAccessRequests() {
     const res = await authFetch('/api/admin/requests');
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to load access requests.');
+    const body = await parseJsonOrThrow<{ requests?: AccessRequestRow[]; pendingCount?: number }>(res, '/api/admin/requests', 'Failed to load access requests.');
     return {
-      requests: (body?.requests || []) as AccessRequestRow[],
-      pendingCount: Number(body?.pendingCount || 0),
+      requests: (body.requests || []) as AccessRequestRow[],
+      pendingCount: Number(body.pendingCount || 0),
     };
   },
   async approveAccessRequest(id: number, allowedPages: string[]) {
@@ -994,45 +1056,36 @@ window.NDOBAC_AUTH = {
       method: 'POST',
       body: JSON.stringify({ allowedPages }),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to approve request.');
+    await parseJsonOrThrow(res, `/api/admin/requests/${id}/approve`, 'Failed to approve request.');
   },
   async denyAccessRequest(id: number) {
     const res = await authFetch(`/api/admin/requests/${id}/deny`, { method: 'POST' });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to deny request.');
+    await parseJsonOrThrow(res, `/api/admin/requests/${id}/deny`, 'Failed to deny request.');
   },
   async listAudit() {
     const res = await authFetch('/api/admin/audit');
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to load audit log.');
-    return (body?.logs || []) as AuditLogEntry[];
+    const body = await parseJsonOrThrow<{ logs?: AuditLogEntry[] }>(res, '/api/admin/audit', 'Failed to load audit log.');
+    return (body.logs || []) as AuditLogEntry[];
   },
   async getBackupStatus() {
     const res = await authFetch('/api/admin/backup/status');
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to load database sync status.');
-    return body as BackupSyncStatus;
+    return parseJsonOrThrow<BackupSyncStatus>(res, '/api/admin/backup/status', 'Failed to load database sync status.');
   },
   async runBackupSync() {
     const res = await authFetch('/api/admin/backup/sync', { method: 'POST' });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Backup sync failed.');
-    return body.status as BackupSyncStatus;
+    const body = await parseJsonOrThrow<{ status: BackupSyncStatus }>(res, '/api/admin/backup/sync', 'Backup sync failed.');
+    return body.status;
   },
   async importCloudSqlToSupabase() {
     const res = await authFetch('/api/admin/backup/import-from-cloudsql', { method: 'POST' });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Import failed.');
-    return body as { ok: boolean; counts: Record<string, number> };
+    return parseJsonOrThrow<{ ok: boolean; counts: Record<string, number> }>(res, '/api/admin/backup/import-from-cloudsql', 'Import failed.');
   },
   async getGateOverview() {
     const res = await authFetch('/api/admin/gate');
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to load gate access codes.');
+    const body = await parseJsonOrThrow<{ pairs?: GateCodePairRow[]; sessions?: GateSessionRow[] }>(res, '/api/admin/gate', 'Failed to load gate access codes.');
     return {
-      pairs: (body?.pairs || []) as GateCodePairRow[],
-      sessions: (body?.sessions || []) as GateSessionRow[],
+      pairs: (body.pairs || []) as GateCodePairRow[],
+      sessions: (body.sessions || []) as GateSessionRow[],
     };
   },
   async createGateCodes(label: string, expiresInHours: number | null) {
@@ -1040,22 +1093,19 @@ window.NDOBAC_AUTH = {
       method: 'POST',
       body: JSON.stringify({ label, expiresInHours }),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to generate access codes.');
-    return body.pair as CreatedGateCodePair;
+    const body = await parseJsonOrThrow<{ pair: CreatedGateCodePair }>(res, '/api/admin/gate/codes', 'Failed to generate access codes.');
+    return body.pair;
   },
   async revokeGateCodes(pairId: number) {
     const res = await authFetch(`/api/admin/gate/codes/${pairId}/revoke`, { method: 'POST' });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to revoke access code pair.');
+    await parseJsonOrThrow(res, `/api/admin/gate/codes/${pairId}/revoke`, 'Failed to revoke access code pair.');
   },
   async listParticipants() {
     const res = await authFetch('/api/admin/participants');
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to load participants.');
+    const body = await parseJsonOrThrow<{ stats: { total: number; checkedIn: number; pending: number }; participants?: ParticipantRow[] }>(res, '/api/admin/participants', 'Failed to load participants.');
     return {
-      stats: body.stats as { total: number; checkedIn: number; pending: number },
-      participants: (body?.participants || []) as ParticipantRow[],
+      stats: body.stats,
+      participants: (body.participants || []) as ParticipantRow[],
     };
   },
   async createParticipant(payload) {
@@ -1063,26 +1113,22 @@ window.NDOBAC_AUTH = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to create participant pass.');
-    return { pass: body.pass as ParticipantRow, qr_data_url: String(body.qr_data_url || '') };
+    const body = await parseJsonOrThrow<{ pass: ParticipantRow; qr_data_url?: string }>(res, '/api/admin/participants', 'Failed to create participant pass.');
+    return { pass: body.pass, qr_data_url: String(body.qr_data_url || '') };
   },
   async getParticipantQr(ticketId: string) {
     const res = await authFetch(`/api/admin/participants/${encodeURIComponent(ticketId)}/qr`);
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to generate QR pass.');
+    const body = await parseJsonOrThrow<{ qr_data_url?: string }>(res, '/api/admin/participants/qr', 'Failed to generate QR pass.');
     return String(body.qr_data_url || '');
   },
   async getMyRegistrations() {
     return coalesceRequest('naf9:my-regs', async () => {
-      const res = await authFetch('/api/naf9/my-registrations', { cache: 'no-store' });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body?.error || 'Failed to load registrations.');
-      return body as {
+      return authGetJsonWithRetry<{
         user: { email: string; displayName: string };
+        tickets: UnifiedTicket[];
         ticket: UnifiedTicket | null;
         registrations: Naf9RegistrationRow[];
-      };
+      }>('/api/naf9/my-registrations', 'Failed to load registrations.');
     });
   },
   async registerNaf9(payload) {
@@ -1126,8 +1172,7 @@ window.NDOBAC_AUTH = {
       method: 'POST',
       body: JSON.stringify({ method, senderNumber, trxId }),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to resubmit payment.');
+    await parseJsonOrThrow(res, `/api/naf9/registrations/${regDbId}/resubmit`, 'Failed to resubmit payment.');
   },
   async uploadDirectToGas(params, onProgress) {
     const file = params.file;
@@ -1346,9 +1391,8 @@ window.NDOBAC_AUTH = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Could not save Drive submission.');
-    return body.submission as SubmissionMeta;
+    const body = await parseJsonOrThrow<{ submission: SubmissionMeta }>(res, '/api/naf9/submission/drive', 'Could not save Drive submission.');
+    return body.submission;
   },
   async downloadSubmissionFile(subId: number, fileName: string) {
     const res = await authFetch(`/api/naf9/submissions/${subId}/file`);
@@ -1363,18 +1407,22 @@ window.NDOBAC_AUTH = {
   },
   async deleteSubmission(subId: number) {
     const res = await authFetch(`/api/naf9/submissions/${subId}`, { method: 'DELETE' });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to delete submission.');
+    await parseJsonOrThrow(res, `/api/naf9/submissions/${subId}`, 'Failed to delete submission.');
   },
-  async downloadTicketPdf(ticket: UnifiedTicket) {
+  async downloadTicketPdf(ticket: UnifiedTicket, svgEl?: SVGSVGElement | null) {
     const { generateUnifiedTicketPdf } = await import('./lib/ticket-pdf.ts');
-    generateUnifiedTicketPdf(ticket);
+    await generateUnifiedTicketPdf(ticket, svgEl);
+  },
+  async renderTicketSvg(container: HTMLElement, ticket: UnifiedTicket) {
+    const { renderTicketSvgInto } = await import('./lib/render-ticket.ts');
+    renderTicketSvgInto(container, ticket);
+  },
+  async unmountTicketSvg(container: HTMLElement) {
+    const { unmountTicketSvgFrom } = await import('./lib/render-ticket.ts');
+    unmountTicketSvgFrom(container);
   },
   async listPayments() {
-    const res = await authFetch('/api/admin/payments');
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to load payments.');
-    return body as {
+    return authGetJsonWithRetry<{
       summary: {
         grandTotal: number;
         verifiedCount: number;
@@ -1384,12 +1432,20 @@ window.NDOBAC_AUTH = {
       };
       segmentBreakdown: { title: string; total: number; paid: number }[];
       registrations: Naf9RegistrationRow[];
-    };
+    }>('/api/admin/payments', 'Failed to load payments.');
   },
   async verifyPayment(regDbId: number) {
     const res = await authFetch(`/api/admin/payments/${regDbId}/verify`, { method: 'POST' });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to verify payment.');
+    const body = await parseJsonOrThrow<{
+      ok?: boolean;
+      ticketId?: string | null;
+      referralAwarded?: boolean;
+      referralPoints?: number;
+      emailSent?: boolean;
+      alreadySent?: boolean;
+      emailSkipped?: boolean;
+      emailError?: string;
+    }>(res, `/api/admin/payments/${regDbId}/verify`, 'Failed to verify payment.');
     return {
       ok: Boolean(body.ok),
       ticketId: (body.ticketId ?? null) as string | null,
@@ -1403,8 +1459,13 @@ window.NDOBAC_AUTH = {
   },
   async resendTicketEmailAdmin(regDbId: number) {
     const res = await authFetch(`/api/admin/payments/${regDbId}/resend-ticket-email`, { method: 'POST' });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to resend ticket email.');
+    const body = await parseJsonOrThrow<{
+      ok?: boolean;
+      ticketId?: string | null;
+      emailSent?: boolean;
+      emailSkipped?: boolean;
+      emailError?: string;
+    }>(res, `/api/admin/payments/${regDbId}/resend-ticket-email`, 'Failed to resend ticket email.');
     return {
       ok: Boolean(body.ok),
       ticketId: (body.ticketId ?? null) as string | null,
@@ -1418,64 +1479,62 @@ window.NDOBAC_AUTH = {
       method: 'POST',
       body: JSON.stringify({ reason }),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to reject payment.');
+    await parseJsonOrThrow(res, `/api/admin/payments/${regDbId}/reject`, 'Failed to reject payment.');
   },
   async editPayment(regDbId: number, patch: Record<string, unknown>) {
     const res = await authFetch(`/api/admin/payments/${regDbId}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to update registration.');
+    await parseJsonOrThrow(res, `/api/admin/payments/${regDbId}`, 'Failed to update registration.');
   },
   async deletePayment(regDbId: number) {
     const res = await authFetch(`/api/admin/payments/${regDbId}`, { method: 'DELETE' });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to delete registration.');
+    await parseJsonOrThrow(res, `/api/admin/payments/${regDbId}`, 'Failed to delete registration.');
   },
   async getPaymentMethods() {
     return coalesceRequest(
       'public:payment-methods',
       async () => {
         const res = await fetch('/api/naf9/payment-methods');
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(body?.error || 'Failed to load payment methods.');
-        return (body?.methods || []) as PaymentMethodRow[];
+        const body = await parseJsonOrThrow<{ methods?: PaymentMethodRow[] }>(
+          res,
+          '/api/naf9/payment-methods',
+          'Failed to load payment methods.',
+        );
+        return (body.methods || []) as PaymentMethodRow[];
       },
       15000,
     );
   },
   async listAllPaymentMethods() {
-    const res = await authFetch('/api/admin/payment-methods');
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to load payment methods.');
-    return (body?.methods || []) as PaymentMethodRow[];
+    const body = await authGetJsonWithRetry<{ methods?: PaymentMethodRow[] }>(
+      '/api/admin/payment-methods',
+      'Failed to load payment methods.',
+    );
+    return (body.methods || []) as PaymentMethodRow[];
   },
   async createPaymentMethod(payload) {
     const res = await authFetch('/api/admin/payment-methods', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to add payment method.');
+    const body = await parseJsonOrThrow<{ method: PaymentMethodRow }>(res, '/api/admin/payment-methods', 'Failed to add payment method.');
     invalidateCache('public:payment-methods');
-    return body.method as PaymentMethodRow;
+    return body.method;
   },
   async updatePaymentMethod(id: number, patch) {
     const res = await authFetch(`/api/admin/payment-methods/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to update payment method.');
+    const body = await parseJsonOrThrow<{ method: PaymentMethodRow }>(res, `/api/admin/payment-methods/${id}`, 'Failed to update payment method.');
     invalidateCache('public:payment-methods');
-    return body.method as PaymentMethodRow;
+    return body.method;
   },
   async deletePaymentMethod(id: number) {
     const res = await authFetch(`/api/admin/payment-methods/${id}`, { method: 'DELETE' });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Failed to delete payment method.');
+    await parseJsonOrThrow(res, `/api/admin/payment-methods/${id}`, 'Failed to delete payment method.');
     invalidateCache('public:payment-methods');
   },
   async fetchSections() {
@@ -1515,6 +1574,49 @@ window.NDOBAC_AUTH = {
     } catch {
       return { ok: false, status: 0, error: 'Network error while saving.' };
     }
+  },
+  async listCustomPagesAdmin() {
+    const res = await authFetch('/api/admin/pages', { cache: 'no-store' });
+    const parsed = await readJsonResponse<{ error?: string; pages?: Array<{ key: string; label: string; title: string; subtitle: string; showInNav: boolean; showInFooter: boolean; createdAt: string }> }>(res, '/api/admin/pages');
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to load custom pages.');
+    }
+    return parsed.data.pages || [];
+  },
+  async createCustomPageAdmin(payload: { label: string; slug?: string; title?: string; subtitle?: string; showInNav?: boolean; showInFooter?: boolean }) {
+    const res = await authFetch('/api/admin/pages', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const parsed = await readJsonResponse<{ error?: string; page?: { key: string; label: string; title: string; subtitle: string; showInNav: boolean; showInFooter: boolean; createdAt: string }; pages?: Array<{ key: string; label: string; title: string; subtitle: string; showInNav: boolean; showInFooter: boolean; createdAt: string }> }>(res, '/api/admin/pages');
+    if (!parsed.ok || !parsed.isJson || !parsed.data?.page) {
+      throw new Error(parsed.errorMessage || 'Failed to create custom page.');
+    }
+    invalidateCache('public:sections');
+    return { page: parsed.data.page, pages: parsed.data.pages || [] };
+  },
+  async updateCustomPageMetaAdmin(key: string, patch: { label?: string; title?: string; subtitle?: string; showInNav?: boolean; showInFooter?: boolean }) {
+    const endpoint = `/api/admin/pages/${encodeURIComponent(key)}`;
+    const res = await authFetch(endpoint, {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+    const parsed = await readJsonResponse<{ error?: string; page?: { key: string; label: string; title: string; subtitle: string; showInNav: boolean; showInFooter: boolean; createdAt: string }; pages?: Array<{ key: string; label: string; title: string; subtitle: string; showInNav: boolean; showInFooter: boolean; createdAt: string }> }>(res, endpoint);
+    if (!parsed.ok || !parsed.isJson || !parsed.data?.page) {
+      throw new Error(parsed.errorMessage || 'Failed to update custom page.');
+    }
+    invalidateCache('public:sections');
+    return { page: parsed.data.page, pages: parsed.data.pages || [] };
+  },
+  async deleteCustomPageAdmin(key: string) {
+    const endpoint = `/api/admin/pages/${encodeURIComponent(key)}`;
+    const res = await authFetch(endpoint, { method: 'DELETE' });
+    const parsed = await readJsonResponse<{ error?: string; pages?: Array<{ key: string; label: string; title: string; subtitle: string; showInNav: boolean; showInFooter: boolean; createdAt: string }> }>(res, endpoint);
+    if (!parsed.ok || !parsed.isJson || !parsed.data) {
+      throw new Error(parsed.errorMessage || 'Failed to delete custom page.');
+    }
+    invalidateCache('public:sections');
+    return parsed.data.pages || [];
   },
   async getPublicCaSettings() {
     return coalesceRequest(
@@ -1736,9 +1838,12 @@ window.NDOBAC_AUTH = {
       emailError: typeof body.emailError === 'string' ? body.emailError : undefined,
     };
   },
-  async rejectCaAdmin(id: number) {
+  async rejectCaAdmin(id: number, reason?: string) {
     const endpoint = `/api/admin/ca/${id}/reject`;
-    const res = await authFetch(endpoint, { method: 'POST' });
+    const res = await authFetch(endpoint, {
+      method: 'POST',
+      body: JSON.stringify({ reason: typeof reason === 'string' ? reason : '' }),
+    });
     const parsed = await readJsonResponse<{ error?: string; ca?: CaRegistrationRow }>(res, endpoint);
     if (!parsed.ok || !parsed.isJson || !parsed.data) {
       throw new Error(parsed.errorMessage || 'Failed to reject Campus Ambassador.');

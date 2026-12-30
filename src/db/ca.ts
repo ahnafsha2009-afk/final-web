@@ -266,6 +266,7 @@ const REQUIRED_CA_COLUMNS = [
   'email_sent_at',
   'selected_by',
   'selected_at',
+  'rejection_reason',
 ] as const;
 
 export async function ensureCaTableOnConnection(runner: SqlRunner): Promise<boolean> {
@@ -314,6 +315,7 @@ export async function ensureCaTableOnConnection(runner: SqlRunner): Promise<bool
           "referral_count" integer NOT NULL DEFAULT 0,
           "total_points" integer NOT NULL DEFAULT 0,
           "status" text NOT NULL DEFAULT 'submitted' CHECK ("status" IN ('submitted', 'selected', 'rejected')),
+          "rejection_reason" text NOT NULL DEFAULT '',
           "email_sent_at" timestamptz,
           "ca_selection_email_sent_at" timestamptz,
           "selected_by" text,
@@ -383,6 +385,7 @@ export async function ensureCaTableOnConnection(runner: SqlRunner): Promise<bool
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "ca_selection_email_sent_at" timestamptz;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "selected_by" text;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "selected_at" timestamptz;
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "rejection_reason" text NOT NULL DEFAULT '';
 
           UPDATE "ca_registrations"
             SET "educational_level" = "class_name"
@@ -615,6 +618,7 @@ export interface CaRegistrationDTO {
   photoFileName: string;
   photoFileSize: number;
   status: CaStatus;
+  rejectionReason: string;
   emailSentAt: string | null;
   caSelectionEmailSentAt: string | null;
   selectedBy: string | null;
@@ -681,6 +685,7 @@ interface CaRowShape {
   photoFileName?: string;
   photoFileSize?: number;
   status: CaStatus;
+  rejectionReason?: string;
   emailSentAt: Date | null;
   caSelectionEmailSentAt?: Date | null;
   selectedBy: string | null;
@@ -736,6 +741,7 @@ function formatCa(row: CaRowShape): CaRegistrationDTO {
     photoFileName: row.photoFileName || '',
     photoFileSize: Number(row.photoFileSize) || 0,
     status: row.status,
+    rejectionReason: row.rejectionReason || '',
     emailSentAt: sentTs ? sentTs.toISOString() : null,
     caSelectionEmailSentAt: sentTs ? sentTs.toISOString() : null,
     selectedBy: row.selectedBy ?? null,
@@ -1017,6 +1023,7 @@ const caSummarySelection = {
   photoFileName: caRegistrations.photoFileName,
   photoFileSize: caRegistrations.photoFileSize,
   status: caRegistrations.status,
+  rejectionReason: caRegistrations.rejectionReason,
   emailSentAt: caRegistrations.emailSentAt,
   caSelectionEmailSentAt: caRegistrations.caSelectionEmailSentAt,
   selectedBy: caRegistrations.selectedBy,
@@ -1390,14 +1397,14 @@ export async function updateMyCaRegistration(
     'emailSentAt',
     'ca_selection_email_sent_at',
     'caSelectionEmailSentAt',
-    'custom_answers',
-    'customAnswers',
     'acknowledged_at',
     'acknowledgedAt',
     'referral_count',
     'referralCount',
     'total_points',
     'totalPoints',
+    'rejection_reason',
+    'rejectionReason',
   ];
   for (const k of forbiddenKeys) {
     if (Object.prototype.hasOwnProperty.call(rawBody, k) && rawBody[k] !== undefined) {
@@ -1414,9 +1421,7 @@ export async function updateMyCaRegistration(
   if (!existing) {
     throw new Error('No Campus Ambassador application found for your account.');
   }
-  if (existing.status === 'rejected') {
-    throw new Error('Rejected applications cannot be edited.');
-  }
+  const wasRejected = existing.status === 'rejected';
 
   const fullName =
     typeof rawBody['fullName'] === 'string'
@@ -1548,6 +1553,32 @@ export async function updateMyCaRegistration(
     throw new Error('Applicant picture is required.');
   }
 
+  let nextCustomAnswers = normalizeStoredCustomAnswers(existing.customAnswers);
+  if (
+    rawBody['customAnswers'] &&
+    typeof rawBody['customAnswers'] === 'object' &&
+    !Array.isArray(rawBody['customAnswers'])
+  ) {
+    const incoming = rawBody['customAnswers'] as Record<string, unknown>;
+    const merged: Record<string, CaCustomAnswerEntry> = { ...nextCustomAnswers };
+    for (const q of settings.customQuestions) {
+      if (!q.enabled) continue;
+      if (Object.prototype.hasOwnProperty.call(incoming, q.id)) {
+        const rawVal = incoming[q.id];
+        const ans = typeof rawVal === 'string' ? rawVal.trim().slice(0, 50_000) : '';
+        if (q.required && !ans) {
+          throw new Error(`${q.label} is required.`);
+        }
+        if (ans) {
+          merged[q.id] = { label: q.label, answer: ans };
+        } else {
+          delete merged[q.id];
+        }
+      }
+    }
+    nextCustomAnswers = merged;
+  }
+
   const [updated] = await db
     .update(caRegistrations)
     .set({
@@ -1566,6 +1597,7 @@ export async function updateMyCaRegistration(
       estimatedParticipants,
       institutionalClubs,
       extraCurricularActivities,
+      customAnswers: nextCustomAnswers,
       photoData: nextPhotoData,
       photoMime: nextPhotoMime,
       photoFileId: nextPhotoFileId,
@@ -1573,6 +1605,7 @@ export async function updateMyCaRegistration(
       photoDirectUrl: nextPhotoDirectUrl,
       photoFileName: nextPhotoFileName,
       photoFileSize: nextPhotoFileSize,
+      ...(wasRejected ? { status: 'submitted' as CaStatus, rejectionReason: '' } : {}),
       updatedAt: new Date(),
     })
     .where(eq(caRegistrations.id, existing.id))
@@ -1848,6 +1881,7 @@ export async function selectCaRegistrationAdmin(
         .update(caRegistrations)
         .set({
           status: 'selected',
+          rejectionReason: '',
           selectedBy: existing.selectedBy || actorEmail,
           selectedAt: existing.selectedAt || now,
           updatedAt: now,
@@ -1867,6 +1901,7 @@ export async function selectCaRegistrationAdmin(
               caCode: candidateCode,
               institutionCode: instCode,
               status: 'selected',
+              rejectionReason: '',
               selectedBy: actorEmail,
               selectedAt: now,
               updatedAt: now,
@@ -2038,6 +2073,7 @@ export async function rejectCaRegistrationAdmin(
   caId: number,
   actorEmail: string,
   actorUid: string,
+  reason?: string,
 ): Promise<CaRegistrationDTO> {
   await ensureCaTableReady();
   const [existing] = await db
@@ -2050,10 +2086,13 @@ export async function rejectCaRegistrationAdmin(
     throw new Error('Campus Ambassador application not found.');
   }
 
+  const cleanReason = typeof reason === 'string' ? reason.trim().slice(0, 600) : '';
+
   const [updated] = await db
     .update(caRegistrations)
     .set({
       status: 'rejected',
+      rejectionReason: cleanReason,
       updatedAt: new Date(),
     })
     .where(eq(caRegistrations.id, caId))
@@ -2064,7 +2103,7 @@ export async function rejectCaRegistrationAdmin(
     actorUid,
     'reject_ca',
     updated!.caCode || updated!.ownerEmail,
-    `Rejected CA application for ${updated!.fullName} (${updated!.institutionName})`,
+    `Rejected CA application for ${updated!.fullName} (${updated!.institutionName})${cleanReason ? ` — Reason: ${cleanReason}` : ''}`,
   );
 
   return formatCaForAdmin(updated!);

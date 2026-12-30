@@ -240,6 +240,8 @@ export interface SendTicketEmailParams {
   institutionName: string;
   segments: string[];
   ticketId: string;
+  passLabel?: string;
+  teamMembers?: string;
   totalPaid?: number;
   qrPngBuffer: Buffer;
 }
@@ -248,18 +250,22 @@ export async function sendEventTicketEmail(params: SendTicketEmailParams): Promi
   const name = params.participantName.trim();
   const institution = params.institutionName.trim();
   const ticketId = params.ticketId.trim().toUpperCase();
+  const passLabel = (params.passLabel || 'OFFICIAL ENTRY PASS').trim();
+  const teamMembers = (params.teamMembers || '').trim();
   const segmentsText = params.segments.length > 0 ? params.segments.join(', ') : '9th NAF General Pass';
   const paidStr =
     typeof params.totalPaid === 'number' && params.totalPaid > 0 ? `TK ${params.totalPaid}` : 'Verified';
 
-  const subject = `Your Official 9th NAF 2027 Entry Pass (${ticketId})`;
+  const subject = `Your 9th NAF 2027 ${passLabel} (${ticketId})`;
   const textBody = [
     `Dear ${name},`,
     '',
-    'Your 9th National Adventure Festival 2027 registration has been confirmed.',
+    `Your 9th National Adventure Festival 2027 ${passLabel} has been confirmed.`,
     '',
     `Participant Name: ${name}`,
     `Institution: ${institution}`,
+    `Pass Type: ${passLabel}`,
+    ...(teamMembers ? [`Team Roster: ${teamMembers}`] : []),
     `Confirmed Segment(s): ${segmentsText}`,
     `Ticket Reference: ${ticketId}`,
     `Payment Status: ${paidStr}`,
@@ -271,15 +277,17 @@ export async function sendEventTicketEmail(params: SendTicketEmailParams): Promi
   ].join('\n');
 
   const htmlBody = sharedEmailShell(
-    'Official Event Entry Pass',
+    passLabel,
     `Registration Confirmed: ${name}`,
     `
       <p style="margin:0 0 14px;font-size:14.5px;line-height:1.6;color:#f3ebdf">
-        Your registration for the <strong>9th National Adventure Festival 2027</strong> is verified and your unified gate pass is ready.
+        Your registration for the <strong>9th National Adventure Festival 2027</strong> is verified and your <strong>${escapeHtml(passLabel)}</strong> is ready.
       </p>
       <div style="padding:14px 16px;background:rgba(255,255,255,0.04);border:1px solid rgba(244,199,106,0.3);border-radius:10px;font-size:13px;line-height:1.7">
+        <div><strong style="color:#f4c76a">Pass Type:</strong> ${escapeHtml(passLabel)}</div>
         <div><strong style="color:#f4c76a">Participant:</strong> ${escapeHtml(name)}</div>
         <div><strong style="color:#f4c76a">Institution:</strong> ${escapeHtml(institution)}</div>
+        ${teamMembers ? `<div><strong style="color:#f4c76a">Team Roster:</strong> ${escapeHtml(teamMembers)}</div>` : ''}
         <div><strong style="color:#f4c76a">Segment(s):</strong> ${escapeHtml(segmentsText)}</div>
         <div><strong style="color:#f4c76a">Ticket Reference:</strong> <span style="font-family:ui-monospace,monospace;font-weight:700;color:#ffffff">${escapeHtml(ticketId)}</span></div>
         <div><strong style="color:#f4c76a">Status:</strong> ${escapeHtml(paidStr)}</div>

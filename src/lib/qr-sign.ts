@@ -14,7 +14,9 @@ export class QrSigningConfigError extends Error {
 }
 
 function getQrSigningSecret(): Buffer {
-  const configured = (process.env['QR_HMAC_SECRET'] || process.env['QR_SIGNING_SECRET'] || '').trim();
+  const configured =
+    (process.env['QR_HMAC_SECRET'] || '').trim() ||
+    (process.env['QR_SIGNING_SECRET'] || '').trim();
   if (!configured) {
     throw new QrSigningConfigError();
   }

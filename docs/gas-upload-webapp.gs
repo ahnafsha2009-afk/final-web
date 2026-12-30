@@ -4,7 +4,9 @@
  * Deploy as Web App:
  *   Execute as: Me
  *   Who has access: Anyone
- *   (When updating this script, deploy a NEW VERSION and re-authorize requested Drive/UrlFetch scopes.)
+ *   IMPORTANT after pasting this code:
+ *     1) In the Apps Script toolbar, choose function `authorizeBackupPermissions` and click Run -> Review permissions -> Allow (grants Drive + Google Sheets scopes).
+ *     2) Click Deploy -> Manage deployments -> Edit (pencil) -> Version: New version -> Deploy.
  *
  * Configure Script Properties (Project Settings -> Script Properties):
  *   GAS_UPLOAD_SECRET    : same value as server env GAS_UPLOAD_SECRET (NEVER sent to browsers!)
@@ -161,6 +163,18 @@ function sanitizeMime(mime) {
   var clean = String(mime || 'application/octet-stream').split(';')[0].trim().toLowerCase();
   if (!/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(clean)) {
     return 'application/octet-stream';
+  }
+  if (
+    clean === 'image/svg+xml' ||
+    clean === 'text/html' ||
+    clean === 'application/xhtml+xml' ||
+    clean === 'application/javascript' ||
+    clean === 'text/javascript' ||
+    clean === 'application/x-msdownload' ||
+    clean === 'application/x-sh' ||
+    clean.indexOf('text/') === 0
+  ) {
+    throw new Error('Unsupported or unsafe upload file type.');
   }
   return clean.slice(0, 120);
 }
@@ -423,8 +437,8 @@ function verifyBackupSyncToken(token) {
 
 function sanitizeSheetCell(val) {
   var s = String(val === undefined || val === null ? '' : val);
-  // Prevent formula execution in spreadsheet view when strings start with formula operators
-  if (/^[=+\-@\t\r]/.test(s)) {
+  // Prevent formula execution in spreadsheet view (even after leading whitespace)
+  if (/^[\s\u00A0]*[=+\-@\t\r]/.test(s)) {
     return "'" + s;
   }
   return s;
@@ -789,3 +803,32 @@ function doPost(e) {
     return jsonOut({ ok: false, error: err && err.message ? err.message : String(err) });
   }
 }
+
+/**
+ * Run this function ONCE from the Apps Script Editor toolbar (Select -> Run -> Review permissions)
+ * after pasting or updating this script so Google prompts for Drive + Spreadsheets OAuth scopes.
+ * Then Deploy -> Manage deployments -> Edit -> Version: New version -> Deploy.
+ */
+function authorizeBackupPermissions() {
+  var props = PropertiesService.getScriptProperties();
+  var caId = String(props.getProperty('CA_FOLDER_ID') || '').trim();
+  var lenId = String(props.getProperty('LEN_FOLDER_ID') || '').trim();
+  var sheetId = String(props.getProperty('CA_BACKUP_SHEET_ID') || '').trim();
+
+  if (caId) DriveApp.getFolderById(caId).getName();
+  else DriveApp.getRootFolder().getName();
+  if (lenId) DriveApp.getFolderById(lenId).getName();
+
+  if (!sheetId) {
+    throw new Error('CA_BACKUP_SHEET_ID is not set in Script Properties.');
+  }
+  var ss = SpreadsheetApp.openById(sheetId);
+  var req = UrlFetchApp.getRequest('https://www.googleapis.com/');
+  return {
+    ok: true,
+    spreadsheetName: ss.getName(),
+    oauthReady: Boolean(ScriptApp.getOAuthToken() && req),
+    nextStep: 'Now click Deploy -> Manage deployments -> Edit -> Version: New version -> Deploy.'
+  };
+}
+

@@ -117,7 +117,17 @@ export async function ensureFirebaseReady(): Promise<FirebaseRuntime> {
         import('firebase/auth'),
         import('../../firebase-applet-config.json'),
       ]);
-      const firebaseConfig = configMod.default;
+      const baseCfg = configMod.default;
+      const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env || {};
+      const firebaseConfig = {
+        ...baseCfg,
+        apiKey: (env['VITE_FIREBASE_API_KEY'] || baseCfg.apiKey || '').trim(),
+        authDomain: (env['VITE_FIREBASE_AUTH_DOMAIN'] || baseCfg.authDomain || '').trim(),
+        projectId: (env['VITE_FIREBASE_PROJECT_ID'] || baseCfg.projectId || '').trim(),
+        storageBucket: (env['VITE_FIREBASE_STORAGE_BUCKET'] || baseCfg.storageBucket || '').trim(),
+        messagingSenderId: (env['VITE_FIREBASE_MESSAGING_SENDER_ID'] || baseCfg.messagingSenderId || '').trim(),
+        appId: (env['VITE_FIREBASE_APP_ID'] || baseCfg.appId || '').trim(),
+      };
       const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
       const auth = fbAuth.getAuth(app);
       await fbAuth.setPersistence(auth, fbAuth.browserLocalPersistence).catch(() => {});
