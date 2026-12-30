@@ -13,6 +13,7 @@ import {
   listAccessRequests,
   listAccessUsers,
   listAuditLogs,
+  logAuditEvent,
   revokeSubAdmin,
   saveSiteSection,
   submitAccessRequest,
@@ -60,6 +61,7 @@ import {
 } from './src/lib/drive-upload.ts';
 import { createSignedUploadToken } from './src/lib/upload-token.ts';
 import {
+  buildCaExportSnapshotAdmin,
   CaConflictError,
   getCaPhotoByIdAdmin,
   getCaSettings,
@@ -74,6 +76,12 @@ import {
   updateCaFieldsAdmin,
   updateMyCaRegistration,
 } from './src/db/ca.ts';
+import { buildReadOnlyXlsxBuffer } from './src/lib/xlsx-export.ts';
+import {
+  getSheetsBackupStatus,
+  runOneWayCaSheetsBackupSync,
+  scheduleCaSheetsBackupSync,
+} from './src/lib/sheets-backup.ts';
 import {
   getPublicReferralFieldHints,
   getReferralSettingsAdmin,
@@ -167,6 +175,56 @@ const scannerScanRateLimiter = createRateLimiter({
   message: 'Too many scan requests. Slow down and retry shortly.',
 });
 
+const uploadConfigRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyPrefix: 'uploads_config',
+  message: 'Too many upload session requests. Please wait a moment and retry.',
+});
+
+const naf9WriteRateLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 30,
+  keyPrefix: 'naf9_write',
+  message: 'Too many registration or submission requests. Please try again shortly.',
+});
+
+const PUBLIC_CACHE_TTL_MS = 15_000;
+const PUBLIC_CACHE_HEADER = 'public, max-age=15, s-maxage=30, stale-while-revalidate=60';
+
+interface ShortCacheEntry<T> {
+  expiresAt: number;
+  value: T;
+}
+
+const shortPublicCache = new Map<string, ShortCacheEntry<unknown>>();
+const shortInFlight = new Map<string, Promise<unknown>>();
+
+async function withShortCache<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  const hit = shortPublicCache.get(key) as ShortCacheEntry<T> | undefined;
+  if (hit && hit.expiresAt > now) {
+    return hit.value;
+  }
+  const pending = shortInFlight.get(key) as Promise<T> | undefined;
+  if (pending) return pending;
+
+  const work = loader()
+    .then((val) => {
+      shortPublicCache.set(key, { expiresAt: Date.now() + ttlMs, value: val });
+      return val;
+    })
+    .finally(() => {
+      shortInFlight.delete(key);
+    });
+  shortInFlight.set(key, work);
+  return work;
+}
+
+function invalidateShortCache(key: string): void {
+  shortPublicCache.delete(key);
+}
+
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   isProd
@@ -176,8 +234,8 @@ const CONTENT_SECURITY_POLICY = [
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https:",
   isProd
-    ? "connect-src 'self' https://script.google.com https://script.googleusercontent.com https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com"
-    : "connect-src 'self' ws: wss: https://script.google.com https://script.googleusercontent.com https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com",
+    ? "connect-src 'self' https://script.google.com https://script.googleusercontent.com https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com"
+    : "connect-src 'self' ws: wss: https://script.google.com https://script.googleusercontent.com https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com",
   "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
   "object-src 'none'",
   "base-uri 'self'",
@@ -201,7 +259,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
-    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY);
 
@@ -349,9 +407,13 @@ export async function createApp(options: CreateAppOptions = {}) {
   // Public read of synced site sections (falls back cleanly if DB empty)
   app.get('/api/sections', async (_req, res) => {
     try {
-      const rows = await getAllSiteSections();
-      const map: Record<string, unknown> = {};
-      for (const row of rows) map[row.key] = row.data;
+      const map = await withShortCache('sections', PUBLIC_CACHE_TTL_MS, async () => {
+        const rows = await getAllSiteSections();
+        const out: Record<string, unknown> = {};
+        for (const row of rows) out[row.key] = row.data;
+        return out;
+      });
+      res.setHeader('Cache-Control', PUBLIC_CACHE_HEADER);
       res.json({ sections: map });
     } catch (error) {
       console.error('GET /api/sections error:', error);
@@ -385,6 +447,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         req.dbUser!.email,
         req.dbUser!.uid,
       );
+      invalidateShortCache('sections');
       scheduleBackupSync();
       res.json({ ok: true, key: saved.key, updatedAt: saved.updatedAt });
     } catch (error) {
@@ -658,14 +721,22 @@ export async function createApp(options: CreateAppOptions = {}) {
   // --- CAMPUS AMBASSADOR (CA) PORTAL & ADMIN REVIEW ---
 
   app.get('/api/ca/settings', async (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
     try {
-      const settings = await getCaSettings();
-      res.json({
-        formFieldsConfig: settings.formFieldsConfig,
-        photoWarningText: settings.photoWarningText,
-        customQuestions: settings.customQuestions,
+      const payload = await withShortCache('ca_settings', PUBLIC_CACHE_TTL_MS, async () => {
+        const settings = await getCaSettings();
+        return {
+          formTitle: settings.formTitle,
+          formSubtitle: settings.formSubtitle,
+          submitButtonText: settings.submitButtonText,
+          formFieldsConfig: settings.formFieldsConfig,
+          photoWarningText: settings.photoWarningText,
+          photoConfirmText: settings.photoConfirmText,
+          acknowledgementText: settings.acknowledgementText,
+          customQuestions: settings.customQuestions,
+        };
       });
+      res.setHeader('Cache-Control', PUBLIC_CACHE_HEADER);
+      res.json(payload);
     } catch (error) {
       console.error('GET /api/ca/settings error:', error);
       res.status(500).json({ error: 'Failed to load CA form configuration.' });
@@ -701,7 +772,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   });
 
   // Protected Direct-to-GAS upload target config (bypasses Vercel 4.5 MB body limit)
-  app.post('/api/uploads/config', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/uploads/config', requireAuth, uploadConfigRateLimiter, async (req: AuthRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const uploadType = req.body?.type === 'ca' ? 'ca' : req.body?.type === 'lensation' ? 'lensation' : '';
     if (!uploadType) {
@@ -798,9 +869,33 @@ export async function createApp(options: CreateAppOptions = {}) {
       const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName : '';
       const institutionName =
         typeof req.body?.institutionName === 'string' ? req.body.institutionName : '';
-      const className = typeof req.body?.className === 'string' ? req.body.className : '';
+      const branch = typeof req.body?.branch === 'string' ? req.body.branch : '';
+      const educationalLevel =
+        typeof req.body?.educationalLevel === 'string'
+          ? req.body.educationalLevel
+          : typeof req.body?.className === 'string'
+            ? req.body.className
+            : '';
+      const className = typeof req.body?.className === 'string' ? req.body.className : educationalLevel;
       const rollNo = typeof req.body?.rollNo === 'string' ? req.body.rollNo : '';
       const phone = typeof req.body?.phone === 'string' ? req.body.phone : '';
+      const whatsappNumber = typeof req.body?.whatsappNumber === 'string' ? req.body.whatsappNumber : '';
+      const facebookUrl = typeof req.body?.facebookUrl === 'string' ? req.body.facebookUrl : '';
+      const instagramUrl = typeof req.body?.instagramUrl === 'string' ? req.body.instagramUrl : '';
+      const socialFollowers = typeof req.body?.socialFollowers === 'string' ? req.body.socialFollowers : '';
+      const previousExperience =
+        typeof req.body?.previousExperience === 'string' ? req.body.previousExperience : '';
+      const caAchievement = typeof req.body?.caAchievement === 'string' ? req.body.caAchievement : '';
+      const estimatedParticipants =
+        typeof req.body?.estimatedParticipants === 'string' ? req.body.estimatedParticipants : '';
+      const institutionalClubs =
+        typeof req.body?.institutionalClubs === 'string' ? req.body.institutionalClubs : '';
+      const extraCurricularActivities =
+        typeof req.body?.extraCurricularActivities === 'string'
+          ? req.body.extraCurricularActivities
+          : '';
+      const obacMemberRef = typeof req.body?.obacMemberRef === 'string' ? req.body.obacMemberRef : '';
+      const acknowledged = req.body?.acknowledged === true;
       const customAnswers =
         req.body?.customAnswers &&
         typeof req.body.customAnswers === 'object' &&
@@ -822,9 +917,22 @@ export async function createApp(options: CreateAppOptions = {}) {
         const ca = await registerCampusAmbassador(req.dbUser!.uid, req.dbUser!.email, {
           fullName,
           institutionName,
+          branch,
+          educationalLevel,
           className,
           rollNo,
           phone,
+          whatsappNumber,
+          facebookUrl,
+          instagramUrl,
+          socialFollowers,
+          previousExperience,
+          caAchievement,
+          estimatedParticipants,
+          institutionalClubs,
+          extraCurricularActivities,
+          obacMemberRef,
+          acknowledged,
           customAnswers,
           photoBase64,
           photoMime,
@@ -835,6 +943,7 @@ export async function createApp(options: CreateAppOptions = {}) {
           photoFileSize,
         });
         scheduleBackupSync();
+        scheduleCaSheetsBackupSync();
         res.status(201).json({ ok: true, ca });
       } catch (error) {
         if (error instanceof CaConflictError) {
@@ -870,6 +979,7 @@ export async function createApp(options: CreateAppOptions = {}) {
           req.body as Record<string, unknown>,
         );
         scheduleBackupSync();
+        scheduleCaSheetsBackupSync();
         res.json({ ok: true, ca });
       } catch (error) {
         const msg = error instanceof Error ? error.message : 'Failed to update CA profile.';
@@ -904,11 +1014,84 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.setHeader('Cache-Control', 'no-store');
     try {
       const settings = await saveCaSettings(req.body, req.dbUser!.email, req.dbUser!.uid);
+      invalidateShortCache('ca_settings');
       scheduleBackupSync();
       res.json({ ok: true, settings });
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Failed to save CA settings.';
       res.status(400).json({ error: msg });
+    }
+  });
+
+  app.get('/api/admin/ca/export.xlsx', requireAuth, requireSuperAdmin, async (req: AuthRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    try {
+      const snapshot = await buildCaExportSnapshotAdmin();
+      const buffer = buildReadOnlyXlsxBuffer({
+        sheetName: '9th NAF CA 2027',
+        headers: snapshot.headers,
+        rows: snapshot.rows,
+      });
+      await logAuditEvent(
+        req.dbUser!.email,
+        req.dbUser!.uid,
+        'export_ca_xlsx',
+        `rows:${snapshot.total}`,
+        `Exported ${snapshot.total} CA applications to read-only Excel (.xlsx)`,
+      );
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="9th-naf-2027-ca-applications-${dateStamp}.xlsx"`,
+      );
+      res.send(buffer);
+    } catch (error) {
+      console.error('GET /api/admin/ca/export.xlsx error:', error);
+      res.status(500).json({ error: 'Failed to export CA applications Excel backup.' });
+    }
+  });
+
+  app.get('/api/admin/ca/sheets-status', requireAuth, requireSuperAdmin, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ status: getSheetsBackupStatus() });
+  });
+
+  app.post('/api/admin/ca/sync-sheets', requireAuth, requireSuperAdmin, async (req: AuthRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const current = getSheetsBackupStatus();
+      if (!current.configured) {
+        res.status(400).json({
+          error:
+            'Google Sheets backup webhook is not configured. Set GAS_SHEETS_WEBHOOK_URL (or GAS_UPLOAD_URL) and GAS_SHEETS_SECRET (or GAS_UPLOAD_SECRET) in server environment variables.',
+          status: current,
+        });
+        return;
+      }
+      const status = await runOneWayCaSheetsBackupSync();
+      if (status.state === 'error') {
+        res.status(500).json({
+          error: status.lastError || 'Google Sheets one-way backup sync failed.',
+          status,
+        });
+        return;
+      }
+      await logAuditEvent(
+        req.dbUser!.email,
+        req.dbUser!.uid,
+        'sync_ca_sheets',
+        `rows:${status.lastRowCount}`,
+        `Synced ${status.lastRowCount} CA applications one-way to Google Sheets backup`,
+      );
+      res.json({ ok: true, status });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Google Sheets backup sync failed.';
+      res.status(500).json({ error: msg, status: getSheetsBackupStatus() });
     }
   });
 
@@ -918,6 +1101,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     try {
       const result = await recalculateAllReferralPointsAdmin(req.dbUser!.email, req.dbUser!.uid);
       scheduleBackupSync();
+      scheduleCaSheetsBackupSync();
       res.json({ ok: true, ...result });
     } catch (error) {
       console.error('POST /api/admin/ca/recalculate-points error:', error);
@@ -944,6 +1128,7 @@ export async function createApp(options: CreateAppOptions = {}) {
           ? (req.body as Record<string, unknown>)
           : {};
       const settings = await saveReferralSettingsAdmin(payload, req.dbUser!.email, req.dbUser!.uid);
+      invalidateShortCache('referral_fields');
       scheduleBackupSync();
       res.json({ ok: true, settings });
     } catch (error) {
@@ -999,14 +1184,40 @@ export async function createApp(options: CreateAppOptions = {}) {
           fullName: typeof req.body?.fullName === 'string' ? req.body.fullName : undefined,
           institutionName:
             typeof req.body?.institutionName === 'string' ? req.body.institutionName : undefined,
+          branch: typeof req.body?.branch === 'string' ? req.body.branch : undefined,
+          educationalLevel:
+            typeof req.body?.educationalLevel === 'string' ? req.body.educationalLevel : undefined,
           className: typeof req.body?.className === 'string' ? req.body.className : undefined,
           rollNo: typeof req.body?.rollNo === 'string' ? req.body.rollNo : undefined,
           phone: typeof req.body?.phone === 'string' ? req.body.phone : undefined,
+          whatsappNumber:
+            typeof req.body?.whatsappNumber === 'string' ? req.body.whatsappNumber : undefined,
+          facebookUrl: typeof req.body?.facebookUrl === 'string' ? req.body.facebookUrl : undefined,
+          instagramUrl: typeof req.body?.instagramUrl === 'string' ? req.body.instagramUrl : undefined,
+          socialFollowers:
+            typeof req.body?.socialFollowers === 'string' ? req.body.socialFollowers : undefined,
+          previousExperience:
+            typeof req.body?.previousExperience === 'string' ? req.body.previousExperience : undefined,
+          caAchievement:
+            typeof req.body?.caAchievement === 'string' ? req.body.caAchievement : undefined,
+          estimatedParticipants:
+            typeof req.body?.estimatedParticipants === 'string'
+              ? req.body.estimatedParticipants
+              : undefined,
+          institutionalClubs:
+            typeof req.body?.institutionalClubs === 'string' ? req.body.institutionalClubs : undefined,
+          extraCurricularActivities:
+            typeof req.body?.extraCurricularActivities === 'string'
+              ? req.body.extraCurricularActivities
+              : undefined,
+          obacMemberRef:
+            typeof req.body?.obacMemberRef === 'string' ? req.body.obacMemberRef : undefined,
         },
         req.dbUser!.email,
         req.dbUser!.uid,
       );
       scheduleBackupSync();
+      scheduleCaSheetsBackupSync();
       res.json({ ok: true, ca });
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Failed to update CA application.';
@@ -1024,6 +1235,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     try {
       const result = await selectCaRegistrationAdmin(caId, req.dbUser!.email, req.dbUser!.uid);
       scheduleBackupSync();
+      scheduleCaSheetsBackupSync();
       res.json({ ok: true, ...result });
     } catch (error) {
       if (error instanceof CaConflictError) {
@@ -1045,6 +1257,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     try {
       const result = await resendCaSelectionEmailAdmin(caId, req.dbUser!.email, req.dbUser!.uid);
       scheduleBackupSync();
+      scheduleCaSheetsBackupSync();
       res.json({ ok: true, ...result });
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Failed to resend CA selection email.';
@@ -1062,6 +1275,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     try {
       const ca = await rejectCaRegistrationAdmin(caId, req.dbUser!.email, req.dbUser!.uid);
       scheduleBackupSync();
+      scheduleCaSheetsBackupSync();
       res.json({ ok: true, ca });
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Failed to reject Campus Ambassador.';
@@ -1106,9 +1320,11 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   // Public list of enabled payment methods & TrxID validation rules for 9th NAF forms
   app.get('/api/naf9/payment-methods', async (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
     try {
-      const methods = await listPublicPaymentMethods();
+      const methods = await withShortCache('payment_methods', PUBLIC_CACHE_TTL_MS, () =>
+        listPublicPaymentMethods(),
+      );
+      res.setHeader('Cache-Control', PUBLIC_CACHE_HEADER);
       res.json({ methods });
     } catch (error) {
       console.error('GET /api/naf9/payment-methods error:', error);
@@ -1118,9 +1334,11 @@ export async function createApp(options: CreateAppOptions = {}) {
 
   // Strictly public field hints ONLY (placeholders & UI comments — zero points, counts, or rankings)
   app.get('/api/naf9/referral-fields', async (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
     try {
-      const fields = await getPublicReferralFieldHints();
+      const fields = await withShortCache('referral_fields', PUBLIC_CACHE_TTL_MS, () =>
+        getPublicReferralFieldHints(),
+      );
+      res.setHeader('Cache-Control', PUBLIC_CACHE_HEADER);
       res.json(fields);
     } catch (error) {
       console.error('GET /api/naf9/referral-fields error:', error);
@@ -1129,7 +1347,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   });
 
   // Submit a new 9th NAF segment registration (linked to signed-in user, pending payment verification)
-  app.post('/api/naf9/register', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/naf9/register', requireAuth, naf9WriteRateLimiter, async (req: AuthRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
       const created = await createNaf9Registration(req.dbUser!.uid, req.dbUser!.email, {
@@ -1162,7 +1380,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   });
 
   // Resubmit payment details for a rejected registration
-  app.post('/api/naf9/registrations/:id/resubmit', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/naf9/registrations/:id/resubmit', requireAuth, naf9WriteRateLimiter, async (req: AuthRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const regDbId = Number(req.params['id']);
     if (!Number.isInteger(regDbId) || regDbId <= 0) {
@@ -1196,7 +1414,7 @@ export async function createApp(options: CreateAppOptions = {}) {
   });
 
   // Save Lensation Drive upload metadata ({ fileId, fileUrl, directViewUrl, fileName, mimeType, fileSize }) or fallback driveUrl
-  app.post('/api/naf9/registrations/:id/submission/drive', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/naf9/registrations/:id/submission/drive', requireAuth, naf9WriteRateLimiter, async (req: AuthRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const regDbId = Number(req.params['id']);
     if (!Number.isInteger(regDbId) || regDbId <= 0) {
@@ -1303,6 +1521,9 @@ export async function createApp(options: CreateAppOptions = {}) {
     try {
       const result = await verifyRegistrationPayment(regDbId, req.dbUser!.email, req.dbUser!.uid);
       scheduleBackupSync();
+      if (result.referralAwarded) {
+        scheduleCaSheetsBackupSync();
+      }
       res.json(result);
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Failed to verify payment.';
@@ -1424,6 +1645,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         req.dbUser!.email,
         req.dbUser!.uid,
       );
+      invalidateShortCache('payment_methods');
       scheduleBackupSync();
       res.status(201).json({ ok: true, method });
     } catch (error) {
@@ -1458,6 +1680,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         req.dbUser!.email,
         req.dbUser!.uid,
       );
+      invalidateShortCache('payment_methods');
       scheduleBackupSync();
       res.json({ ok: true, method });
     } catch (error) {
@@ -1475,6 +1698,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     try {
       await deletePaymentMethodAdmin(methodId, req.dbUser!.email, req.dbUser!.uid);
+      invalidateShortCache('payment_methods');
       scheduleBackupSync();
       res.json({ ok: true });
     } catch (error) {
@@ -1926,13 +2150,28 @@ export async function createApp(options: CreateAppOptions = {}) {
     app.use(vite.middlewares);
   } else if (!process.env['VERCEL']) {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        index: false,
+        setHeaders(res, filePath) {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (normalized.includes('/assets/')) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (normalized.includes('/images/')) {
+            res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+          }
+        },
+      }),
+    );
     app.get('*', (req, res) => {
       if (req.path === '/api' || req.path.startsWith('/api/')) {
         res.setHeader('Cache-Control', 'no-store');
         res.status(404).json({ error: 'API endpoint not found.' });
         return;
       }
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

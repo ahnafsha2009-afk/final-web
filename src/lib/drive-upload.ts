@@ -153,6 +153,31 @@ export function validateSafeHttpsUrl(raw: unknown, fieldName = 'URL'): string {
   return parsed.toString().slice(0, 1000);
 }
 
+export function validateOptionalHttpsUrl(raw: unknown, fieldName = 'URL'): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  return validateSafeHttpsUrl(trimmed, fieldName);
+}
+
+export function validateInstagramUrlOrHandle(raw: unknown): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/[\x00-\x1f\x7f]/.test(trimmed)) {
+    throw new Error('Invalid characters in Instagram Profile URL.');
+  }
+  if (/^https:\/\//i.test(trimmed)) {
+    return validateSafeHttpsUrl(trimmed, 'Instagram Profile URL');
+  }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    throw new Error('Instagram Profile URL must use https:// or be an @username handle.');
+  }
+  const handleCandidate = trimmed.replace(/^@+/, '').replace(/\/+$/, '');
+  if (/^[A-Za-z0-9._]{1,30}$/.test(handleCandidate)) {
+    return `https://www.instagram.com/${handleCandidate}`;
+  }
+  throw new Error('Please enter a valid https:// Instagram Profile URL or @username handle.');
+}
+
 export function extractDriveIdFromUrl(rawUrl: string): string {
   try {
     const u = new URL(rawUrl);

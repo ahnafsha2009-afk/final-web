@@ -1,8 +1,11 @@
-import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import type { Session, SupabaseClient } from '@supabase/supabase-js';
 
 let clientPromise: Promise<SupabaseClient | null> | null = null;
+let configPromise: Promise<PublicSupabaseConfig> | null = null;
 let cachedClient: SupabaseClient | null = null;
 let authSubActive = false;
+
+const SB_STORAGE_KEY = 'ndobac_sb_auth';
 
 interface PublicSupabaseConfig {
   enabled: boolean;
@@ -10,28 +13,42 @@ interface PublicSupabaseConfig {
   anonKey: string;
 }
 
-async function fetchPublicConfig(): Promise<PublicSupabaseConfig> {
-  const viteUrl = String(import.meta.env?.['VITE_SUPABASE_URL'] || '').trim();
-  const viteAnon = String(import.meta.env?.['VITE_SUPABASE_ANON_KEY'] || '').trim();
-  if (viteUrl && viteAnon) {
-    return { enabled: true, url: viteUrl, anonKey: viteAnon };
-  }
+export function hasSupabaseSessionHint(): boolean {
+  if (typeof window === 'undefined') return false;
   try {
-    const res = await fetch('/api/auth/supabase-config', { cache: 'no-store' });
-    if (!res.ok) return { enabled: false, url: '', anonKey: '' };
-    const ct = (res.headers.get('content-type') || '').toLowerCase();
-    const text = await res.text();
-    if (!ct.includes('json') || text.trim().startsWith('<')) {
-      return { enabled: false, url: '', anonKey: '' };
-    }
-    const body = JSON.parse(text) as { enabled?: boolean; url?: string; anonKey?: string };
-    if (body?.enabled && body?.url && body?.anonKey) {
-      return { enabled: true, url: String(body.url), anonKey: String(body.anonKey) };
-    }
+    if (localStorage.getItem(SB_STORAGE_KEY)) return true;
   } catch {
-    /* ignore */
+    /* ignore storage failures */
   }
-  return { enabled: false, url: '', anonKey: '' };
+  return window.location.search.includes('code=') || window.location.hash.includes('access_token=');
+}
+
+async function fetchPublicConfig(): Promise<PublicSupabaseConfig> {
+  if (configPromise) return configPromise;
+  configPromise = (async () => {
+    const viteUrl = String(import.meta.env?.['VITE_SUPABASE_URL'] || '').trim();
+    const viteAnon = String(import.meta.env?.['VITE_SUPABASE_ANON_KEY'] || '').trim();
+    if (viteUrl && viteAnon) {
+      return { enabled: true, url: viteUrl, anonKey: viteAnon };
+    }
+    try {
+      const res = await fetch('/api/auth/supabase-config', { cache: 'no-store' });
+      if (!res.ok) return { enabled: false, url: '', anonKey: '' };
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      const text = await res.text();
+      if (!ct.includes('json') || text.trim().startsWith('<')) {
+        return { enabled: false, url: '', anonKey: '' };
+      }
+      const body = JSON.parse(text) as { enabled?: boolean; url?: string; anonKey?: string };
+      if (body?.enabled && body?.url && body?.anonKey) {
+        return { enabled: true, url: String(body.url), anonKey: String(body.anonKey) };
+      }
+    } catch {
+      /* ignore */
+    }
+    return { enabled: false, url: '', anonKey: '' };
+  })();
+  return configPromise;
 }
 
 export async function getSupabaseClient(): Promise<SupabaseClient | null> {
@@ -40,13 +57,14 @@ export async function getSupabaseClient(): Promise<SupabaseClient | null> {
     clientPromise = (async () => {
       const cfg = await fetchPublicConfig();
       if (!cfg.enabled) return null;
+      const { createClient } = await import('@supabase/supabase-js');
       const client = createClient(cfg.url, cfg.anonKey, {
         auth: {
           flowType: 'pkce',
           autoRefreshToken: true,
           persistSession: true,
           detectSessionInUrl: true,
-          storageKey: 'ndobac_sb_auth',
+          storageKey: SB_STORAGE_KEY,
         },
       });
       cachedClient = client;
@@ -61,6 +79,9 @@ export async function isSupabaseAuthEnabled(): Promise<boolean> {
 }
 
 export async function getSupabaseSession(): Promise<Session | null> {
+  if (!cachedClient && !hasSupabaseSessionHint()) {
+    return null;
+  }
   const sb = await getSupabaseClient();
   if (!sb) return null;
   try {
@@ -102,6 +123,7 @@ export async function signInWithFacebookSupabase(): Promise<void> {
 }
 
 export async function signOutSupabase(): Promise<void> {
+  if (!cachedClient && !hasSupabaseSessionHint()) return;
   const sb = await getSupabaseClient();
   if (!sb) return;
   try {
@@ -113,6 +135,7 @@ export async function signOutSupabase(): Promise<void> {
 
 export async function subscribeSupabaseAuthChange(cb: (hasSession: boolean) => void): Promise<void> {
   if (authSubActive) return;
+  if (!cachedClient && !hasSupabaseSessionHint()) return;
   const sb = await getSupabaseClient();
   if (!sb) return;
   authSubActive = true;

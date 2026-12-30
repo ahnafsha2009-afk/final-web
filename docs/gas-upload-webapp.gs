@@ -7,12 +7,16 @@
  *   (When updating this script, deploy a NEW VERSION and re-authorize requested Drive/UrlFetch scopes.)
  *
  * Configure Script Properties (Project Settings -> Script Properties):
- *   GAS_UPLOAD_SECRET : same value as server env GAS_UPLOAD_SECRET (NEVER sent to browsers!)
- *   CA_FOLDER_ID      : Google Drive Folder ID for CA Applicant Photos
- *   LEN_FOLDER_ID     : Google Drive Folder ID for Lensation Submissions
+ *   GAS_UPLOAD_SECRET    : same value as server env GAS_UPLOAD_SECRET (NEVER sent to browsers!)
+ *   CA_FOLDER_ID         : Google Drive Folder ID for CA Applicant Photos
+ *   LEN_FOLDER_ID        : Google Drive Folder ID for Lensation Submissions
+ *   CA_BACKUP_SHEET_ID   : (Optional) Google Spreadsheet ID for one-way read-only CA backups
+ *   CA_BACKUP_SHEET_NAME : (Optional) Sheet tab name (default: "CA Applications Backup")
+ *   GAS_SHEETS_SECRET    : (Optional) Overrides GAS_UPLOAD_SECRET for Sheets backup webhook
  *
  * Security:
  *   - Accepts ONLY short-lived HMAC-SHA256-signed `uploadToken` issued by POST /api/uploads/config.
+ *   - Sheets backup (`action: 'sync_ca_backup'`) accepts ONLY server-signed `syncToken`.
  *   - Raw `GAS_UPLOAD_SECRET` is never accepted or transmitted over the browser network.
  *   - `type`, `fileName`, `mimeType`, `uploadId`, and `maxBytes` are bound inside the signed token.
  *
@@ -382,9 +386,126 @@ function cleanupOrphanedTempUploads() {
   return cleaned;
 }
 
+function verifyBackupSyncToken(token) {
+  var raw = String(token || '').trim();
+  if (!raw) throw new Error('Missing backup sync token.');
+  var dotIdx = raw.indexOf('.');
+  if (dotIdx <= 0 || dotIdx !== raw.lastIndexOf('.')) {
+    throw new Error('Malformed backup sync token.');
+  }
+  var payloadB64 = raw.slice(0, dotIdx);
+  var sigB64 = raw.slice(dotIdx + 1);
+  if (!/^[A-Za-z0-9_-]+$/.test(payloadB64) || !/^[A-Za-z0-9_-]+$/.test(sigB64)) {
+    throw new Error('Invalid backup sync token encoding.');
+  }
+
+  var props = PropertiesService.getScriptProperties();
+  var secret = (props.getProperty('GAS_SHEETS_SECRET') || props.getProperty('GAS_UPLOAD_SECRET') || '').trim();
+  if (!secret) {
+    throw new Error('Backup webhook secret is not configured.');
+  }
+
+  var sigBytes = Utilities.computeHmacSha256Signature(payloadB64, secret, Utilities.Charset.UTF_8);
+  var expectedSig = Utilities.base64EncodeWebSafe(sigBytes).replace(/=+$/, '');
+  if (!constantTimeEqual(sigB64, expectedSig)) {
+    throw new Error('Unauthorized backup sync request.');
+  }
+
+  var decodedBytes = Utilities.base64DecodeWebSafe(padBase64Url(payloadB64));
+  var claims = JSON.parse(Utilities.newBlob(decodedBytes).getDataAsString('UTF-8'));
+  if (!claims || claims.v !== 1 || claims.scope !== 'ca_sheets_backup') {
+    throw new Error('Invalid backup sync token scope.');
+  }
+  if (!isFinite(Number(claims.exp)) || Date.now() > Number(claims.exp)) {
+    throw new Error('Backup sync token expired.');
+  }
+}
+
+function sanitizeSheetCell(val) {
+  var s = String(val === undefined || val === null ? '' : val);
+  // Prevent formula execution in spreadsheet view when strings start with formula operators
+  if (/^[=+\-@\t\r]/.test(s)) {
+    return "'" + s;
+  }
+  return s;
+}
+
+function handleCaSheetsBackup(payload) {
+  verifyBackupSyncToken(payload.syncToken);
+  var props = PropertiesService.getScriptProperties();
+  var sheetId = String(props.getProperty('CA_BACKUP_SHEET_ID') || '').trim();
+  if (!sheetId) {
+    return jsonOut({
+      ok: false,
+      error: 'CA_BACKUP_SHEET_ID is not set in Apps Script Properties.'
+    });
+  }
+
+  var tabName = String(props.getProperty('CA_BACKUP_SHEET_NAME') || 'CA Applications Backup').trim() || 'CA Applications Backup';
+  var headers = Array.isArray(payload.headers) ? payload.headers : [];
+  var rows = Array.isArray(payload.rows) ? payload.rows : [];
+  if (!headers.length) {
+    return jsonOut({ ok: false, error: 'Missing backup headers.' });
+  }
+
+  var ss = SpreadsheetApp.openById(sheetId);
+  var sheet = ss.getSheetByName(tabName) || ss.insertSheet(tabName);
+  var colCount = headers.length;
+  var matrix = [headers.map(function (h) { return String(h || ''); })];
+  for (var i = 0; i < rows.length; i++) {
+    var row = Array.isArray(rows[i]) ? rows[i] : [];
+    var padded = [];
+    for (var c = 0; c < colCount; c++) {
+      padded.push(sanitizeSheetCell(row[c]));
+    }
+    matrix.push(padded);
+  }
+
+  // Temporarily clear existing protections on this backup tab so the script owner can overwrite cleanly
+  var existingProtections = sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET);
+  for (var p = 0; p < existingProtections.length; p++) {
+    try { existingProtections[p].remove(); } catch (err) {}
+  }
+
+  sheet.clearContents();
+  sheet.getRange(1, 1, matrix.length, colCount).setValues(matrix);
+  sheet.getRange(1, 1, 1, colCount)
+    .setFontWeight('bold')
+    .setBackground('#8c1339')
+    .setFontColor('#ffffff');
+  sheet.setFrozenRows(1);
+
+  try {
+    sheet.autoResizeColumns(1, colCount);
+  } catch (err) {}
+
+  // Enforce read-only protection so shared users only view the backup mirror
+  try {
+    var protection = sheet.protect().setDescription('9th NAF Read-Only CA Backup (Managed by PostgreSQL Sync)');
+    var me = Session.getEffectiveUser();
+    protection.addEditor(me);
+    protection.removeEditors(protection.getEditors());
+    if (protection.canDomainEdit()) protection.setDomainEdit(false);
+  } catch (err) {}
+
+  return jsonOut({
+    ok: true,
+    action: 'sync_ca_backup',
+    rowCount: rows.length,
+    sheetName: tabName,
+    syncedAt: new Date().toISOString()
+  });
+}
+
 function doPost(e) {
   try {
     var payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+
+    // Optional one-way read-only Google Sheets CA backup (PostgreSQL -> Sheets)
+    if (payload.action === 'sync_ca_backup') {
+      return handleCaSheetsBackup(payload);
+    }
+
     var claims = verifyUploadToken(payload.uploadToken);
 
     var type = claims.type;

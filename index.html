@@ -11,6 +11,9 @@
 <meta name="twitter:card" content="summary_large_image">
 <link id="site-favicon" rel="icon" type="image/png" href="images/ndobac-logo.png">
 <link id="site-apple-icon" rel="apple-touch-icon" href="images/ndobac-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="image" type="image/webp" href="/assets/opt/image_b7f9caee-1024w.webp" imagesrcset="/assets/opt/image_b7f9caee-640w.webp 640w, /assets/opt/image_b7f9caee-1024w.webp 1024w, /assets/opt/image_b7f9caee-1345w.webp 1345w" imagesizes="100vw" fetchpriority="high">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
@@ -296,6 +299,8 @@
     transition: opacity 1.15s cubic-bezier(.22, 1, .36, 1), transform 6.2s cubic-bezier(.22, 1, .36, 1);
     will-change: opacity, transform;
   }
+  picture.slide { display: block; overflow: hidden; }
+  picture.slide > img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .slide.on { opacity: 1; transform: scale(1) translateZ(0); }
   .slide.missing { visibility: hidden; }
   .shade {
@@ -639,7 +644,10 @@
     border: 1px solid #242424;
     cursor: default;
   }
-  .about img { display: block; width: 100%; transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
+  .about img { display: block; width: 100%; height: auto; transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
+  .about .photo picture, .portrait picture, .partner-logo picture, .naf-banner-frame picture, .naf-photo-card picture, .gal-album-cover picture, .gal-banner-preview picture, .gal-photo-card picture, .n9-banner-inner picture {
+    display: block; width: 100%; height: 100%;
+  }
   .about .photo.missing img { opacity: 0; }
   .about .photo:hover { box-shadow: 0 12px 36px rgba(128, 0, 32, .48); }
   .about .photo:hover img { transform: scale(1.16); }
@@ -913,26 +921,8 @@
   .reveal.in { opacity: 1; transform: translate3d(0, 0, 0); will-change: auto; }
 
   @media (max-width: 860px) {
-    header { top: 8px; padding: 0 8px; }
-    nav { gap: 5px; }
-    .brand { padding: 5px 11px 5px 8px; margin-right: 1px; font-size: 14px; gap: 5px; }
-    .brand img { width: 19px; height: 19px; }
-    header .face svg { display: none; }
-    header .tab-dots .face svg { display: block; }
-    header .face { padding: 7px 11px; gap: 4px; }
-    header .tab-dots .face { padding: 7px 9px; gap: 0; }
-    .tab { font-size: 12px; }
-    .hero { max-height: none; min-height: 480px; padding-top: 104px; }
-    .about { grid-template-columns: 1fr; gap: 28px; padding-top: 118px; }
+    .about { grid-template-columns: 1fr; gap: 28px; }
     .about figure { max-width: 230px; }
-    .partners, .alumni { padding-top: 118px; }
-  }
-  @media (max-width: 640px) {
-    nav { gap: 4px; padding: 0; }
-    .tab { font-size: 11.5px; }
-    .face { padding: 6px 10px; }
-    .hero { padding-top: 116px; }
-    .about, .partners, .alumni { padding-top: 132px; }
   }
   /* NAF Archive views (5th - 8th) on black background */
   .naf-view {
@@ -1741,7 +1731,6 @@
   .cms-toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
   @media (max-width: 720px) {
     .cms-grid, .cms-grid-3 { grid-template-columns: 1fr; }
-    .cms-shell { width: 100vw; height: 100vh; border-radius: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
     .tab, .tab::before, .face, .drop, .about img, .home-qcard, .act-card, .btn { transition: none; }
@@ -2850,7 +2839,7 @@
     content: "";
     position: absolute;
     inset: -8%;
-    background: url('/assets/aistudio/event_pagenaf_b5bc5739.jpg') center / cover no-repeat;
+    background: url('/assets/opt/event_pagenaf_b5bc5739-1024w.webp') center / cover no-repeat;
     opacity: .22;
     filter: saturate(1.35) contrast(1.08) blur(1.5px);
     transform: scale(1.04);
@@ -3708,7 +3697,6 @@
     .n9-steps-grid { grid-template-columns: 1fr; gap: 20px; }
   }
   @media (max-width: 640px) {
-    .n9-hero { padding-top: 108px; }
     .n9-seg-grid, .n9-sched-grid, .n9-form-grid, .n9-spec-grid { grid-template-columns: 1fr; }
     .n9-lockup { gap: 10px; }
     .n9-cd-row { gap: 4px; }
@@ -4648,7 +4636,7 @@
   <!-- --c sets each nav button glow color (R, G, B) -->
   <nav>
     <a class="brand" href="#home" aria-label="NDOBAC Home">
-      <img src="images/ndobac-logo.png" alt="NDOBAC logo">
+      <img src="/assets/opt/ndobac-logo-64w.webp" width="22" height="22" alt="NDOBAC logo" decoding="async">
       <span>NDOBAC</span>
     </a>
     <div class="nav-m-actions">
@@ -4714,7 +4702,27 @@
   </div>
 </div>
 
-<div id="view-home"></div>
+<div id="view-home">
+  <section class="hero" id="home">
+    <div class="slides">
+      <picture class="slide on">
+        <source type="image/avif" srcset="/assets/opt/image_b7f9caee-640w.avif 640w, /assets/opt/image_b7f9caee-1024w.avif 1024w, /assets/opt/image_b7f9caee-1345w.avif 1345w" sizes="100vw">
+        <source type="image/webp" srcset="/assets/opt/image_b7f9caee-640w.webp 640w, /assets/opt/image_b7f9caee-1024w.webp 1024w, /assets/opt/image_b7f9caee-1345w.webp 1345w" sizes="100vw">
+        <img src="/assets/opt/image_b7f9caee-1024w.webp" width="1345" height="896" style="object-position:45% 60%" alt="Grid game setup at 7th NAF" loading="eager" fetchpriority="high">
+      </picture>
+    </div>
+    <div class="shade"></div>
+    <div class="hero-text">
+      <h1>Outward Bound<br>Adventure Club</h1>
+      <p>Notre Dame College, Dhaka. Home of the National Adventure Festival.</p>
+      <div class="actions">
+        <a class="btn explore-yellow" href="#about-home">Explore</a>
+        <a class="btn liquid" href="#naf-9">9th NAF 2027</a>
+        <button type="button" class="btn glass" id="home-hero-ca">CA Registration</button>
+      </div>
+    </div>
+  </section>
+</div>
 <div id="view-administration" hidden></div>
 <div id="view-partners" hidden></div>
 <div id="view-alumni" hidden></div>
@@ -4731,7 +4739,7 @@
     <div class="footer-grid">
       <div class="footer-brand-col">
         <a class="footer-brand-row" href="#home" aria-label="NDOBAC Home">
-          <span class="footer-logo-ring"><img src="images/ndobac-logo.png" alt="NDOBAC logo"></span>
+          <span class="footer-logo-ring"><img src="/assets/opt/ndobac-logo-192w.webp" width="36" height="36" alt="NDOBAC logo" loading="lazy" decoding="async"></span>
           <div>
             <div class="footer-brand-title" id="footer-brand-title">NDOBAC</div>
             <div class="footer-brand-sub" id="footer-brand-sub">Notre Dame Outward Bound Adventure Club</div>
@@ -5616,10 +5624,81 @@
     });
   }
 
-  function resolveImg(ref) {
+  const OPT_MEDIA = {"assets/aistudio/From_newcomers_eager_to_learn_and_explore_to_achieving_remarkable_milestones__the_splendid_membe_333de407.jpg":["alumni_333de407",560,560,[280,560]],"assets/aistudio/From_newcomers_eager_to_learn_and_explore_to_achieving_remarkable_milestones__the_splendid_membe__1__a17fece5.jpg":["alumni_a17fece5",560,560,[280,560]],"assets/aistudio/From_newcomers_eager_to_learn_and_explore_to_achieving_remarkable_milestones__the_splendid_membe__2__5fb98e1c.jpg":["alumni_5fb98e1c",560,560,[280,560]],"assets/aistudio/event_pagenaf_b5bc5739.jpg":["event_pagenaf_b5bc5739",1360,765,[640,1024,1360],1],"assets/aistudio/image_007ff573.png":["image_007ff573",952,1269,[640,952,1024],1],"assets/aistudio/image_075fe75b.png":["image_075fe75b",206,206,[206]],"assets/aistudio/image_0d13b57e.png":["image_0d13b57e",206,206,[206]],"assets/aistudio/image_1166e81c.png":["image_1166e81c",206,206,[206]],"assets/aistudio/image_1b51655f.png":["image_1b51655f",960,503,[480,960]],"assets/aistudio/image_270613e9.png":["image_270613e9",206,206,[206]],"assets/aistudio/image_41c77a6d.png":["image_41c77a6d",206,206,[206]],"assets/aistudio/image_5cb13425.png":["image_5cb13425",206,206,[206]],"assets/aistudio/image_5d5efeab.png":["image_5d5efeab",452,678,[280,452]],"assets/aistudio/image_65720608.png":["image_65720608",1345,896,[640,1024,1345],1],"assets/aistudio/image_672d6c32.png":["image_672d6c32",960,502,[480,960]],"assets/aistudio/image_7934ff2e.png":["image_7934ff2e",206,206,[206]],"assets/aistudio/image_81e5b9b1.png":["image_81e5b9b1",960,503,[480,960]],"assets/aistudio/image_89945bdf.png":["image_89945bdf",206,206,[206]],"assets/aistudio/image_8f7677f1.png":["image_8f7677f1",206,206,[206]],"assets/aistudio/image_900be85f.png":["image_900be85f",266,359,[266]],"assets/aistudio/image_91a817fe.png":["image_91a817fe",206,206,[206]],"assets/aistudio/image_9bf1ea9f.png":["image_9bf1ea9f",206,206,[206]],"assets/aistudio/image_a62ef90e.png":["image_a62ef90e",1360,765,[640,1024,1360],1],"assets/aistudio/image_b225bbb5.png":["image_b225bbb5",206,206,[206]],"assets/aistudio/image_b5414724.png":["image_b5414724",206,206,[206]],"assets/aistudio/image_b7f9caee.png":["image_b7f9caee",1345,896,[640,1024,1345],1],"assets/aistudio/image_b932999a.png":["image_b932999a",960,503,[480,960]],"assets/aistudio/image_bcee0669.png":["image_bcee0669",206,206,[206]],"assets/aistudio/image_c077c4a1.png":["image_c077c4a1",206,206,[206]],"assets/aistudio/image_c19eab21.png":["image_c19eab21",206,206,[206]],"assets/aistudio/image_c6de1be9.png":["image_c6de1be9",206,206,[206]],"assets/aistudio/image_cde41537.png":["image_cde41537",206,206,[206]],"assets/aistudio/image_d257d301.png":["image_d257d301",447,447,[280,447]],"assets/aistudio/image_d2800c2c.png":["image_d2800c2c",206,206,[206]],"assets/aistudio/image_d2b0e611.png":["image_d2b0e611",1345,896,[640,1024,1345],1],"assets/aistudio/image_da4936f4.png":["image_da4936f4",206,206,[206]],"assets/aistudio/image_eef2a14d.png":["image_eef2a14d",1344,896,[640,1024,1344],1],"assets/aistudio/image_ffaaa787.png":["image_ffaaa787",206,206,[206]],"assets/aistudio/snapgram.io_9sfbtmdl8aew_24787134.jpg":["al24_24787134",560,560,[280,560]],"assets/aistudio/snapgram.io_chc6dptpb08t_4f852298.jpg":["al24_4f852298",560,560,[280,560]],"assets/aistudio/snapgram.io_d6zs4feg6hu0_08dfd88f.jpg":["al24_08dfd88f",560,560,[280,560]],"assets/aistudio/snapgram.io_df7vtkn993mc_6ed0c573.jpg":["al24_6ed0c573",560,560,[280,560]],"assets/aistudio/snapgram.io_dv0jfg2zoa4i_63e9445b.jpg":["al24_63e9445b",560,560,[280,560]],"assets/aistudio/snapgram.io_ep5hkak7zhx6_2948c928.jpg":["al24_2948c928",560,560,[280,560]],"assets/aistudio/snapgram.io_evbvldnr81tf_cce495c9.jpg":["al24_cce495c9",560,560,[280,560]],"assets/aistudio/snapgram.io_iv7iuv5n6jsg_9d6812f6.jpg":["al24_9d6812f6",560,560,[280,560]],"assets/aistudio/snapgram.io_ktif18704h80_717ad2ae.jpg":["al24_717ad2ae",560,560,[280,560]],"assets/aistudio/snapgram.io_nunayu6o7t3d_2d94fae0.jpg":["al24_2d94fae0",560,560,[280,560]],"assets/aistudio/snapgram.io_qsiqp4ceoju3_c1140c9e.jpg":["al24_c1140c9e",560,560,[280,560]],"assets/aistudio/snapgram.io_r9pm50dmto4r_5e6a51c6.jpg":["al24_5e6a51c6",560,560,[280,560]],"assets/aistudio/snapgram.io_t183yxhxd2dx_a0d5f21d.jpg":["al24_a0d5f21d",560,560,[280,560]],"assets/aistudio/snapgram.io_ttpammeays3p_8dfff4b8.jpg":["al24_8dfff4b8",560,560,[280,560]],"assets/aistudio/snapgram.io_uh7nyxyjqfnb_4982b024.jpg":["al24_4982b024",560,560,[280,560]],"assets/aistudio/snapgram.io_uwy7ijg5ljb1_d0f44ee1.jpg":["al24_d0f44ee1",560,560,[280,560]],"assets/aistudio/snapgram.io_ykamv9mr1h9j_f4cc1345.jpg":["al24_f4cc1345",560,560,[280,560]],"images/naf9-shield.png":["naf9-shield",140,162,[140]],"images/ndobac-logo.png":["ndobac-logo",192,192,[64,192]],"images/partners-2023/englishology.png":["p23_englishology",350,130,[240,350]],"images/partners-2023/prothom-alo.png":["p23_prothom-alo",480,141,[240,480]],"images/partners-2023/pursuit.png":["p23_pursuit",160,128,[160]],"images/partners-2023/rekha-chitro.png":["p23_rekha-chitro",480,403,[240,480]],"images/partners-2023/rokirovka.png":["p23_rokirovka",400,400,[240,400]],"images/partners-2023/ruchi.png":["p23_ruchi",320,224,[240,320]],"images/partners-2023/toggi.png":["p23_toggi",276,238,[240,276]],"images/partners-2023/ucb.png":["p23_ucb",396,224,[240,396]],"images/partners-2024/afbl.png":["p24_afbl",137,84,[137]],"images/partners-2024/bangla-radio.png":["p24_bangla-radio",98,119,[98]],"images/partners-2024/bigganchinta.png":["p24_bigganchinta",184,47,[184]],"images/partners-2024/bm-lp-gas.png":["p24_bm-lp-gas",160,99,[160]],"images/partners-2024/cultural.png":["p24_cultural",140,45,[140]],"images/partners-2024/dhaka-bank.png":["p24_dhaka-bank",480,90,[240,480]],"images/partners-2024/ecovia.png":["p24_ecovia",184,50,[184]],"images/partners-2024/jamuna-tv.png":["p24_jamuna-tv",480,84,[240,480]],"images/partners-2024/kishor-alo.png":["p24_kishor-alo",179,100,[179]],"images/partners-2024/maces.png":["p24_maces",224,77,[224]],"images/partners-2024/maggi.png":["p24_maggi",480,281,[240,480]],"images/partners-2024/margarita.png":["p24_margarita",133,93,[133]],"images/partners-2024/nescafe.png":["p24_nescafe",312,101,[240,312]],"images/partners-2024/pubali-bank.png":["p24_pubali-bank",144,136,[144]],"images/partners/bfu.png":["p_bfu",384,388,[240,384]],"images/partners/gogreen.png":["p_gogreen",364,478,[240,364]],"images/partners/nrbc.png":["p_nrbc",460,96,[240,460]],"images/partners/skb.png":["p_skb",466,294,[240,466]],"images/partners/somoy.png":["p_somoy",444,301,[240,444]],"images/partners/sunquick.png":["p_sunquick",478,244,[240,478]],"images/partners/tbs.png":["p_tbs",480,270,[240,480]],"images/partners/tetrahost.png":["p_tetrahost",356,359,[240,356]],"images/partners/ulab.png":["p_ulab",423,196,[240,423]]};
+
+  function isRawDriveAssetUrl(raw) {
+    return /^https?:\/\/(?:drive\.google\.com\/(?:uc\b|file\/d\/)|drive\.usercontent\.google\.com\/)/i.test(String(raw || '').trim());
+  }
+
+  const LEGACY_ASSET_ALIASES = {
+    'images/naf/naf-5.png': 'assets/aistudio/image_b932999a.png',
+    'images/naf/naf-6.png': 'assets/aistudio/image_1b51655f.png',
+    'images/naf/naf-7.png': 'assets/aistudio/image_81e5b9b1.png',
+    'images/naf/naf-8.png': 'assets/aistudio/image_672d6c32.png'
+  };
+
+  function normAssetKey(ref) {
+    const k = String(ref || '').trim().replace(/^\/+/, '').replace(/[?#].*$/, '');
+    return LEGACY_ASSET_ALIASES[k] || k;
+  }
+
+  function resolveImg(ref, opts) {
     if (!ref) return '';
-    if (ref.startsWith('idb:')) return blobUrlCache.get(ref.slice(4)) || '';
-    return ref;
+    const raw = String(ref).trim();
+    if (!raw) return '';
+    if (raw.startsWith('idb:')) return blobUrlCache.get(raw.slice(4)) || '';
+    if (!(opts && opts.allowDrive) && isRawDriveAssetUrl(raw)) return '';
+    const normKey = normAssetKey(raw);
+    const meta = OPT_MEDIA[normKey];
+    if (meta) {
+      const ws = meta[3];
+      return '/assets/opt/' + meta[0] + '-' + ws[ws.length - 1] + 'w.webp';
+    }
+    return raw;
+  }
+
+  function renderMedia(ref, opts) {
+    const o = opts || {};
+    const raw = String(ref || '').trim();
+    if (!raw) return '';
+    if (!(o.allowDrive) && isRawDriveAssetUrl(raw)) return '';
+    const eager = o.eager === true;
+    const loadAttrs = eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"';
+    const altAttr = 'alt="' + esc(o.alt || '') + '"';
+    const styleAttr = o.style ? ' style="' + esc(o.style) + '"' : '';
+    const clsAttr = o.cls ? ' class="' + esc(o.cls) + '"' : '';
+
+    if (raw.startsWith('idb:')) {
+      const src = blobUrlCache.get(raw.slice(4)) || '';
+      if (!src) return '';
+      return '<img' + clsAttr + styleAttr + ' src="' + esc(src) + '" ' + altAttr + ' ' + loadAttrs + '>';
+    }
+
+    const normKey = normAssetKey(raw);
+    const meta = OPT_MEDIA[normKey];
+    if (!meta) {
+      const refAttr = /^https?:\/\//i.test(raw) ? ' referrerpolicy="no-referrer"' : '';
+      return '<img' + clsAttr + styleAttr + ' src="' + esc(raw) + '" ' + altAttr + ' ' + loadAttrs + refAttr + '>';
+    }
+
+    const slug = meta[0], w = meta[1], h = meta[2], ws = meta[3], hasAvif = meta[4] === 1;
+    const sizes = o.sizes || '100vw';
+    const fallbackW = ws.includes(1024) ? 1024 : ws[ws.length - 1];
+    const fallbackSrc = '/assets/opt/' + slug + '-' + fallbackW + 'w.webp';
+    const rawOrigFallback = normKey.startsWith('assets/aistudio/') ? (' data-fallback-src="/' + esc(normKey) + '"') : '';
+    const webpSrcset = ws.map(x => '/assets/opt/' + slug + '-' + x + 'w.webp ' + x + 'w').join(', ');
+
+    if (hasAvif) {
+      const avifSrcset = ws.map(x => '/assets/opt/' + slug + '-' + x + 'w.avif ' + x + 'w').join(', ');
+      return '<picture' + clsAttr + '>' +
+        '<source type="image/avif" srcset="' + esc(avifSrcset) + '" sizes="' + esc(sizes) + '">' +
+        '<source type="image/webp" srcset="' + esc(webpSrcset) + '" sizes="' + esc(sizes) + '">' +
+        '<img src="' + esc(fallbackSrc) + '"' + rawOrigFallback + ' width="' + w + '" height="' + h + '"' + styleAttr + ' ' + altAttr + ' ' + loadAttrs + '>' +
+        '</picture>';
+    }
+
+    const srcsetAttr = ws.length > 1 ? ' srcset="' + esc(webpSrcset) + '" sizes="' + esc(sizes) + '"' : '';
+    return '<img' + clsAttr + styleAttr + ' src="' + esc(fallbackSrc) + '"' + srcsetAttr + rawOrigFallback + ' width="' + w + '" height="' + h + '" ' + altAttr + ' ' + loadAttrs + '>';
   }
 
   // ---------- Live State ----------
@@ -5721,15 +5800,16 @@
 
   // ---------- Render Functions ----------
   function renderHome() {
+    renderedViews.add('home');
     const h = STATE.home;
     const slides = h.slides.length ? h.slides : [{ src: '', alt: 'No slides', pos: '50% 50%' }];
     const heroLines = esc(h.heroTitle).replace(/\n/g, '<br>');
     document.getElementById('view-home').innerHTML = `
       <section class="hero" id="home">
-        <div class="slides">${slides.map(s =>
+        <div class="slides">${slides.map((s, idx) =>
           s.src
-            ? `<img class="slide" style="object-position:${esc(s.pos || '50% 50%')}" alt="${esc(s.alt || '')}" src="${esc(resolveImg(s.src))}">`
-            : `<div class="slide missing"></div>`
+            ? (renderMedia(s.src, { alt: s.alt || '', cls: 'slide', sizes: '100vw', style: 'object-position:' + (s.pos || '50% 50%'), eager: idx === 0 }) || '<div class="slide missing"></div>')
+            : '<div class="slide missing"></div>'
         ).join('')}</div>
         <div class="shade"></div>
         <div class="hero-text">
@@ -5843,7 +5923,10 @@
     clearTimeout(slideTimer);
     const slideEls = document.querySelectorAll('#view-home .slide');
     const barEls = document.querySelectorAll('#view-home .bars button');
-    slideEls.forEach(img => { if (img.tagName === 'IMG') img.addEventListener('error', () => img.classList.add('missing')); });
+    slideEls.forEach(el => {
+      const img = el.tagName === 'IMG' ? el : el.querySelector('img');
+      if (img) bindImgFallback(img, () => el.classList.add('missing'));
+    });
     if (slideEls.length) {
       slideIdx = 0;
       const showSlide = n => {
@@ -5871,8 +5954,10 @@
   }
 
   function renderAbout() {
+    renderedViews.add('about');
     const a = STATE.about;
     const imgSrc = resolveImg(a.photo);
+    const mediaHtml = imgSrc ? renderMedia(a.photo, { alt: a.photoAlt || a.caption, sizes: '230px' }) : '';
     document.getElementById('view-about').innerHTML = `
       <main class="about">
         <article>
@@ -5881,8 +5966,8 @@
           ${a.paragraphs.map(p => `<p>${esc(p)}</p>`).join('')}
         </article>
         <figure>
-          <div class="photo${imgSrc ? '' : ' missing'}" ${imgSrc ? `data-lb="${esc(imgSrc)}" data-cap="${esc(a.caption.replace(/\n/g, ' — '))}"` : ''}>
-            ${imgSrc ? `<img src="${esc(imgSrc)}" alt="${esc(a.photoAlt || a.caption)}">` : ''}
+          <div class="photo${mediaHtml ? '' : ' missing'}" ${imgSrc ? `data-lb="${esc(imgSrc)}" data-cap="${esc(a.caption.replace(/\n/g, ' — '))}"` : ''}>
+            ${mediaHtml}
           </div>
           <figcaption>${esc(a.caption).replace(/\n/g, '<br>')}</figcaption>
         </figure>
@@ -5891,19 +5976,21 @@
   }
 
   function renderAdministration() {
+    renderedViews.add('administration');
     const adm = STATE.administration;
     document.getElementById('view-administration').innerHTML = `
       <main class="about">
         ${adm.profiles.map((p, idx) => {
           const imgSrc = resolveImg(p.photo);
+          const mediaHtml = imgSrc ? renderMedia(p.photo, { alt: p.name, sizes: '230px' }) : '';
           return `<article>
             ${idx === 0 ? `<h2>${esc(adm.heading)}</h2>` : ''}
             <p class="name">${esc(p.name)}<br>${esc(p.role)}</p>
             <p>${esc(p.bio)}</p>
           </article>
           <figure>
-            <div class="photo${imgSrc ? '' : ' missing'}" ${imgSrc ? `data-lb="${esc(imgSrc)}" data-cap="${esc(p.name + ' — ' + p.role)}"` : ''}>
-              ${imgSrc ? `<img src="${esc(imgSrc)}" alt="${esc(p.name)}">` : ''}
+            <div class="photo${mediaHtml ? '' : ' missing'}" ${imgSrc ? `data-lb="${esc(imgSrc)}" data-cap="${esc(p.name + ' — ' + p.role)}"` : ''}>
+              ${mediaHtml}
             </div>
             <figcaption>${esc(p.caption || (p.name + '\n' + p.role)).replace(/\n/g, '<br>')}</figcaption>
           </figure>`;
@@ -5913,6 +6000,7 @@
   }
 
   function renderPartners() {
+    renderedViews.add('partners');
     const pt = STATE.partners;
     const editions = pt.editions;
     if (activePartnerYear && !editions.some(e => e.year === activePartnerYear)) activePartnerYear = '';
@@ -5938,9 +6026,9 @@
               const hasUrl = !!String(p.url || '').trim();
               const tag = hasUrl ? 'a' : 'article';
               const attrs = hasUrl ? ` href="${esc(safeHref(p.url))}" target="_blank" rel="noopener"` : '';
-              const src = resolveImg(p.logo);
+              const logoHtml = p.logo ? renderMedia(p.logo, { alt: p.name, sizes: '(max-width:720px) 180px, 240px' }) : '';
               return `<${tag} class="partner-card"${attrs}>
-                <div class="partner-logo${p.light ? ' light' : ''}">${src ? `<img src="${esc(src)}" alt="${esc(p.name)}">` : imgIconSvg + 'Partner Logo'}</div>
+                <div class="partner-logo${p.light ? ' light' : ''}">${logoHtml || (imgIconSvg + 'Partner Logo')}</div>
                 <div class="partner-meta">
                   <h3>${esc(p.name)}</h3>
                   <small>${esc(p.category)}</small>
@@ -5964,6 +6052,7 @@
   }
 
   function renderAlumni() {
+    renderedViews.add('alumni');
     const al = STATE.alumni;
     const sessions = al.sessions;
     if (activeAlumniSession && !sessions.some(s => s.id === activeAlumniSession)) activeAlumniSession = '';
@@ -5986,8 +6075,9 @@
             <div class="al-sub"><span>Executive Committee &amp; Alumni Archive</span><span>${String(s.members.length).padStart(2, '0')} Members</span></div>
             <div class="members">${s.members.map(m => {
               const src = resolveImg(m.photo);
+              const mediaHtml = src ? renderMedia(m.photo, { alt: m.name, sizes: '(max-width:720px) 180px, 260px' }) : '';
               return `<article>
-                <div class="portrait"${src ? ` data-lb="${esc(src)}" data-cap="${esc(m.name + ' — ' + m.role)}" style="cursor:zoom-in"` : ''}>${src ? `<img src="${esc(src)}" alt="${esc(m.name)}">` : personSvg + 'Portrait'}</div>
+                <div class="portrait"${src ? ` data-lb="${esc(src)}" data-cap="${esc(m.name + ' — ' + m.role)}" style="cursor:zoom-in"` : ''}>${mediaHtml || (personSvg + 'Portrait')}</div>
                 <h4>${esc(m.name)}</h4><small class="role">${esc(m.role)}</small><small class="sess">Session ${esc(dash(s.id))}</small>
               </article>`;
             }).join('')}</div>
@@ -6009,6 +6099,7 @@
   }
 
   function renderNafView(key) {
+    renderedViews.add(key);
     const el = document.getElementById('view-' + key);
     const n = STATE.naf[key];
     if (!el || !n) return;
@@ -6018,6 +6109,7 @@
     el.style.setProperty('--naf-soft', n.soft);
 
     const bannerSrc = resolveImg(n.banner);
+    const bannerHtml = bannerSrc ? renderMedia(n.banner, { alt: n.title + ' banner', sizes: '(max-width:860px) 92vw, 480px' }) : '';
     const wm = n.watermark !== undefined ? n.watermark : ('0' + key.replace('naf-', ''));
     const pills = [
       { key: 'naf-5', label: '5th NAF', color: '#d98d54', href: '#naf-5' },
@@ -6043,9 +6135,7 @@
           </div>
           <div class="naf-banner-wrap">
             <div class="naf-banner-frame"${bannerSrc ? ` data-lb="${esc(bannerSrc)}" data-cap="${esc(n.title)}"` : ''}>
-              ${bannerSrc
-                ? `<img src="${esc(bannerSrc)}" alt="${esc(n.title)} banner">`
-                : `<div class="naf-banner-empty">${imgIconSvg}<span>Upload banner from Admin Panel</span></div>`}
+              ${bannerHtml || `<div class="naf-banner-empty">${imgIconSvg}<span>Upload banner from Admin Panel</span></div>`}
             </div>
           </div>
         </div>
@@ -6071,9 +6161,10 @@
           <div class="naf-gallery-grid">
             ${n.gallery.map((g, i) => {
               const gSrc = resolveImg(g.src);
-              if (gSrc) {
+              const gMedia = gSrc ? renderMedia(g.src, { alt: g.caption || n.title, sizes: '(max-width:720px) 92vw, 360px' }) : '';
+              if (gMedia) {
                 return `<figure class="naf-photo-card" data-lb="${esc(gSrc)}" data-cap="${esc(g.caption || n.title)}">
-                  <img src="${esc(gSrc)}" alt="${esc(g.caption || n.title)}">
+                  ${gMedia}
                   ${g.caption ? `<figcaption class="naf-photo-cap">${esc(g.caption)}</figcaption>` : ''}
                 </figure>`;
               }
@@ -6223,11 +6314,11 @@
       <div class="n9-split-visual">
         <div class="n9-sv-top">
           <div class="n9-sv-brands">
-            <span class="n9-sv-club"><img src="images/ndobac-logo.png" alt="NDOBAC">NDOBAC</span>
+            <span class="n9-sv-club"><img src="/assets/opt/ndobac-logo-64w.webp" width="24" height="24" decoding="async" alt="NDOBAC">NDOBAC</span>
             <span class="n9-sv-tag">${esc(o.tag || 'IX EDITION')}</span>
           </div>
           <div class="n9-sv-shield-wrap">
-            <img class="n9-sv-shield" src="images/naf9-shield.png" alt="9th NAF Shield Logo">
+            <img class="n9-sv-shield" src="/assets/opt/naf9-shield-140w.webp" width="140" height="162" decoding="async" alt="9th NAF Shield Logo">
           </div>
         </div>
         <div class="n9-sv-mid">
@@ -6407,7 +6498,7 @@
               <button type="button" class="n9-sp-pill" id="n9-go-myregs">My Registrations</button>
             </div>
             <div class="n9-sp-logo-wrap">
-              <img src="images/naf9-shield.png" alt="9th NAF">
+              <img src="/assets/opt/naf9-shield-140w.webp" width="140" height="162" decoding="async" alt="9th NAF">
             </div>
             <h3 class="n9-sp-title">${authMode === 'signup' ? 'Create an account' : 'Sign in to Register'}</h3>
             <p class="n9-sp-sub">${authMode === 'signup' ? 'Register quickly for ' + esc(seg.title) + ' and keep your QR ticket private.' : 'Welcome back! Sign in to continue registering for ' + esc(seg.title) + '.'}</p>
@@ -7238,7 +7329,7 @@
             <button type="button" class="n9-sp-pill" id="n9-ca-close">&larr; Back to 9th NAF</button>
           </div>
           <div class="n9-sp-logo-wrap">
-            <img src="images/naf9-shield.png" alt="9th NAF">
+            <img src="/assets/opt/naf9-shield-140w.webp" width="140" height="162" decoding="async" alt="9th NAF">
           </div>
           <h3 class="n9-sp-title">${signedNonGoogle ? 'Switch to Google Account' : 'Campus Ambassador'}</h3>
           <p class="n9-sp-sub">
@@ -7292,24 +7383,69 @@
     });
 
     const fallbackFields = {
-      fullName: { label: 'Full Name', placeholder: 'Your full name', required: true, enabled: true },
-      institutionName: { label: 'Institution Name', placeholder: 'e.g. Notre Dame College', required: true, enabled: true },
-      className: { label: 'Class', placeholder: 'e.g. Class 11 / Class 12', required: true, enabled: true },
-      rollNo: { label: 'Roll No', placeholder: 'e.g. 123456', required: false, enabled: true },
-      phone: { label: 'Phone Number', placeholder: '01712345678', required: false, enabled: true },
-      photo: { label: 'Applicant Photo (Original high-res JPG, PNG, WebP, or HEIC)', placeholder: '', required: true, enabled: true }
+      timestampInfo: { label: 'Timestamp (Auto-generated)', placeholder: 'Auto-recorded on submission', required: false, enabled: true },
+      email: { label: 'Email address (Verified Google Account)', placeholder: 'Verified automatically from your Google account', required: true, enabled: true },
+      fullName: { label: 'Name', placeholder: 'Your full name', required: true, enabled: true },
+      institutionName: { label: 'Your Institution', placeholder: 'e.g. Notre Dame College, Dhaka', required: true, enabled: true },
+      branch: { label: 'Branch (If any)', placeholder: 'e.g. Main / English Version / Evening (optional)', required: false, enabled: true },
+      educationalLevel: { label: 'Educational Level', placeholder: 'e.g. Class 11–12 / HSC / Undergraduate', required: true, enabled: true },
+      rollNo: { label: 'Roll No', placeholder: 'Optional', required: false, enabled: false },
+      phone: { label: 'Phone Number', placeholder: '017XXXXXXXX', required: true, enabled: true },
+      whatsappNumber: { label: 'Whatsapp Number', placeholder: '017XXXXXXXX', required: true, enabled: true },
+      facebookUrl: { label: 'Facebook Profile URL', placeholder: 'https://www.facebook.com/your.profile', required: true, enabled: true },
+      instagramUrl: { label: 'Instagram Profile URL', placeholder: 'https://www.instagram.com/username or @username', required: false, enabled: true },
+      socialFollowers: { label: 'How many followers do you have on your social accounts', placeholder: 'e.g. FB 2.4k, IG 1.2k', required: false, enabled: true },
+      previousExperience: { label: 'Do you have any previous experience of being a Campus Ambassador?', placeholder: 'Share any previous Campus Ambassador roles or write N/A if none...', required: false, enabled: true },
+      caAchievement: { label: 'Do you have any achievement as a Campus Ambassador?', placeholder: 'Awards, Best CA titles, milestone achievements (optional)', required: false, enabled: true },
+      estimatedParticipants: { label: 'How many participants can you bring approximately?', placeholder: 'e.g. 25–40 participants', required: false, enabled: true },
+      institutionalClubs: { label: 'Are you connected with any Institutional clubs?', placeholder: 'Club names and your position/role (if any)', required: false, enabled: true },
+      extraCurricularActivities: { label: 'Are you connected with any kind of extra-curricular activities?', placeholder: 'Debate, science fairs, volunteering, sports, leadership, etc.', required: false, enabled: true },
+      photo: { label: 'Your picture (Original high-res JPG, PNG, WebP, or HEIC)', placeholder: '', required: true, enabled: true },
+      obacMemberRef: { label: 'OBAC Member Reference (If any)', placeholder: 'Optional — Name of referring OBAC member (visible to Admin only)', required: false, enabled: true },
+      acknowledgement: { label: 'Acknowledgement', placeholder: 'I declare that all information provided above is true and accurate, and I agree to uphold all 9th NAF 2027 Campus Ambassador guidelines conducted by NDOBAC.', required: true, enabled: true }
     };
 
     const defaultPhotoWarning = 'Important Photo Requirement: Your face must be clearly visible. Please use a clean, clear background\u2014photos where your face is hidden, blurred, or unrecognizable will not be accepted.';
-    let formCfg = fallbackFields;
+    const defaultPhotoConfirm = 'I confirm my face is clearly visible with a clean, clear background.';
+    const defaultAckText = 'I declare that all information provided above is true and accurate, and I agree to uphold all 9th NAF 2027 Campus Ambassador guidelines conducted by NDOBAC.';
+    let formTitle = 'Apply as Campus Ambassador';
+    let formSubtitle = 'Complete all fields below (one application per verified Google account). Selected ambassadors receive their permanent CA code here and via email.';
+    let submitButtonText = 'Submit CA Application';
+    let formCfg = { ...fallbackFields };
     let photoWarningText = defaultPhotoWarning;
+    let photoConfirmText = defaultPhotoConfirm;
+    let acknowledgementText = defaultAckText;
     let customQuestions = [];
+
+    const gf = (k) => {
+      const def = fallbackFields[k] || { label: k, placeholder: '', required: false, enabled: true };
+      const cur = (formCfg && formCfg[k]) || {};
+      return {
+        label: cur.label || def.label,
+        placeholder: cur.placeholder !== undefined ? cur.placeholder : def.placeholder,
+        required: typeof cur.required === 'boolean' ? cur.required : def.required,
+        enabled: typeof cur.enabled === 'boolean' ? cur.enabled : def.enabled !== false
+      };
+    };
+
+    const safeHttpsHref = (raw) => (/^https:\/\//i.test(String(raw || '').trim()) ? String(raw).trim() : '');
 
     const renderPhotoWarningBanner = () => `
       <div role="alert" style="margin:4px 0 8px;padding:10px 12px;border-radius:9px;background:#fef2f2;border:1px solid #f87171;color:#991b1b;font-size:12px;font-weight:600;line-height:1.5;display:flex;gap:8px;align-items:flex-start">
         <span aria-hidden="true" style="color:#dc2626;font-size:15px;line-height:1.2;flex-shrink:0">&#9888;</span>
         <span>${esc(photoWarningText || defaultPhotoWarning)}</span>
       </div>`;
+
+    const eduLevelsDatalistHtml = `
+      <datalist id="n9-ca-edu-levels">
+        <option value="Class 6–8 (Junior School)"></option>
+        <option value="Class 9–10 / SSC"></option>
+        <option value="O-Level"></option>
+        <option value="Class 11–12 / HSC"></option>
+        <option value="A-Level"></option>
+        <option value="Undergraduate / Honors"></option>
+        <option value="Polytechnic / Diploma"></option>
+      </datalist>`;
 
     const renderCaCard = async (ca) => {
       const box = document.getElementById('n9-ca-body');
@@ -7326,8 +7462,12 @@
         const answerEntries = ca.customAnswers && typeof ca.customAnswers === 'object'
           ? Object.values(ca.customAnswers).filter(x => x && x.answer)
           : [];
+        const fbHref = safeHttpsHref(ca.facebookUrl);
+        const igHref = safeHttpsHref(ca.instagramUrl);
+        const eduLevel = ca.educationalLevel || ca.className || '—';
 
         box.innerHTML = `
+          ${eduLevelsDatalistHtml}
           <div class="n9-sp-signed">Verified Google Account: <strong>${esc(user.email)}</strong></div>
           <div class="n9-sp-ca-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
@@ -7343,24 +7483,38 @@
                 <button type="button" class="n9-sp-pill" id="n9-ca-copy" style="background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.32);color:#fff">Copy Code</button>
               </div>` : ''}
             <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;margin-bottom:14px">
-              <div id="n9-ca-photo-slot" style="width:88px;height:88px;border-radius:12px;overflow:hidden;border:1px solid #dfd0d6;background:#f3ecee;display:grid;place-items:center;flex-shrink:0;font-size:11px;color:#7a666e">
+              <div id="n9-ca-photo-slot" style="width:92px;height:92px;border-radius:12px;overflow:hidden;border:1px solid #dfd0d6;background:#f3ecee;display:grid;place-items:center;flex-shrink:0;font-size:11px;color:#7a666e">
                 ${ca.hasPhoto ? 'Loading photo…' : 'No photo'}
               </div>
-              <div style="display:grid;gap:5px;font-size:12.5px;color:#3d2b32;flex:1;min-width:190px">
-                <div><strong style="color:#1f1117">Full Name:</strong> ${esc(ca.fullName)}</div>
-                <div><strong style="color:#1f1117">Institution:</strong> ${esc(ca.institutionName)}</div>
-                <div><strong style="color:#1f1117">Class:</strong> ${esc(ca.className || '—')}</div>
-                ${ca.rollNo ? `<div><strong style="color:#1f1117">Roll No:</strong> ${esc(ca.rollNo)}</div>` : ''}
-                ${ca.phone ? `<div><strong style="color:#1f1117">Phone:</strong> ${esc(ca.phone)}</div>` : ''}
-                <div><strong style="color:#1f1117">Verified Email:</strong> ${esc(ca.ownerEmail)}</div>
+              <div style="display:grid;gap:5px;font-size:12.5px;color:#3d2b32;flex:1;min-width:210px">
+                <div><strong style="color:#1f1117">Timestamp:</strong> ${esc(new Date(ca.createdAt).toLocaleString())}</div>
+                <div><strong style="color:#1f1117">${esc(gf('email').label)}:</strong> ${esc(ca.ownerEmail)}</div>
+                <div><strong style="color:#1f1117">${esc(gf('fullName').label)}:</strong> ${esc(ca.fullName)}</div>
+                <div><strong style="color:#1f1117">${esc(gf('institutionName').label)}:</strong> ${esc(ca.institutionName)}</div>
+                ${ca.branch ? `<div><strong style="color:#1f1117">${esc(gf('branch').label)}:</strong> ${esc(ca.branch)}</div>` : ''}
+                <div><strong style="color:#1f1117">${esc(gf('educationalLevel').label)}:</strong> ${esc(eduLevel)}</div>
+                ${ca.phone ? `<div><strong style="color:#1f1117">${esc(gf('phone').label)}:</strong> ${esc(ca.phone)}</div>` : ''}
+                ${ca.whatsappNumber ? `<div><strong style="color:#1f1117">${esc(gf('whatsappNumber').label)}:</strong> ${esc(ca.whatsappNumber)}</div>` : ''}
+                ${fbHref ? `<div><strong style="color:#1f1117">${esc(gf('facebookUrl').label)}:</strong> <a href="${esc(fbHref)}" target="_blank" rel="noopener noreferrer" style="color:#8c1339;text-decoration:underline;word-break:break-all">${esc(fbHref)}</a></div>` : ''}
+                ${igHref ? `<div><strong style="color:#1f1117">${esc(gf('instagramUrl').label)}:</strong> <a href="${esc(igHref)}" target="_blank" rel="noopener noreferrer" style="color:#8c1339;text-decoration:underline;word-break:break-all">${esc(igHref)}</a></div>` : (ca.instagramUrl ? `<div><strong style="color:#1f1117">${esc(gf('instagramUrl').label)}:</strong> ${esc(ca.instagramUrl)}</div>` : '')}
                 ${ca.photoUrl && /^https:\/\//i.test(ca.photoUrl)
-                  ? `<div style="font-size:11.5px"><a href="${esc(ca.photoUrl)}" target="_blank" rel="noopener noreferrer" style="color:#8c1339;font-weight:700;text-decoration:underline">Open Original Photo${ca.photoFileSize ? ' (' + formatBytesCompact(ca.photoFileSize) + ')' : ''} &rarr;</a></div>`
+                  ? `<div style="font-size:11.5px;margin-top:2px"><a href="${esc(ca.photoUrl)}" target="_blank" rel="noopener noreferrer" style="color:#8c1339;font-weight:700;text-decoration:underline">Open Original Photo${ca.photoFileSize ? ' (' + formatBytesCompact(ca.photoFileSize) + ')' : ''} &rarr;</a></div>`
                   : ''}
               </div>
             </div>
+            <div style="margin:0 0 14px;padding:12px 14px;border-radius:10px;background:#fff;border:1px solid #e6dade;display:grid;gap:7px;font-size:12px;color:#4a353d">
+              ${ca.socialFollowers ? `<div><strong style="color:#1f1117">${esc(gf('socialFollowers').label)}:</strong> ${esc(ca.socialFollowers)}</div>` : ''}
+              ${ca.estimatedParticipants ? `<div><strong style="color:#1f1117">${esc(gf('estimatedParticipants').label)}:</strong> ${esc(ca.estimatedParticipants)}</div>` : ''}
+              ${ca.previousExperience ? `<div><strong style="color:#1f1117">${esc(gf('previousExperience').label)}:</strong> <span style="white-space:pre-wrap">${esc(ca.previousExperience)}</span></div>` : ''}
+              ${ca.caAchievement ? `<div><strong style="color:#1f1117">${esc(gf('caAchievement').label)}:</strong> <span style="white-space:pre-wrap">${esc(ca.caAchievement)}</span></div>` : ''}
+              ${ca.institutionalClubs ? `<div><strong style="color:#1f1117">${esc(gf('institutionalClubs').label)}:</strong> <span style="white-space:pre-wrap">${esc(ca.institutionalClubs)}</span></div>` : ''}
+              ${ca.extraCurricularActivities ? `<div><strong style="color:#1f1117">${esc(gf('extraCurricularActivities').label)}:</strong> <span style="white-space:pre-wrap">${esc(ca.extraCurricularActivities)}</span></div>` : ''}
+              ${ca.hasObacMemberRef ? `<div><strong style="color:#1f1117">${esc(gf('obacMemberRef').label)}:</strong> Provided (admin review only)</div>` : ''}
+              <div><strong style="color:#1f1117">${esc(gf('acknowledgement').label)}:</strong> ${ca.acknowledged ? `Confirmed${ca.acknowledgedAt ? ' on ' + esc(new Date(ca.acknowledgedAt).toLocaleString()) : ''}` : 'Recorded'}</div>
+            </div>
             ${answerEntries.length ? `
               <div style="margin:0 0 14px;padding:12px 14px;border-radius:10px;background:#fff;border:1px solid #e6dade">
-                <div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#8c1339;font-weight:700;margin-bottom:8px">Submitted Responses</div>
+                <div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#8c1339;font-weight:700;margin-bottom:8px">Additional Responses</div>
                 <div style="display:grid;gap:10px">
                   ${answerEntries.map(item => `
                     <div>
@@ -7372,16 +7526,26 @@
             <p style="margin:0 0 12px;font-size:12px;color:#6f5b63;line-height:1.55">${esc(statusMsg)}</p>
             ${ca.status !== 'rejected' ? `
               <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button type="button" class="n9-sp-pill" id="n9-ca-edit-tog">Edit Allowed Details (Name / Class / Roll / Photo)</button>
+                <button type="button" class="n9-sp-pill" id="n9-ca-edit-tog">Edit Application Details</button>
               </div>
               <form id="n9-ca-edit-form" hidden style="margin-top:14px;padding-top:14px;border-top:1px solid #e6dade" novalidate>
-                <div style="font-size:11px;color:#92400e;font-weight:600;margin-bottom:10px">You can update your Name, Class, Roll No, and Photo. Institution and Email are locked.</div>
+                <div style="font-size:11px;color:#92400e;font-weight:600;margin-bottom:10px">Verified Email, Institution, OBAC Reference, and Acknowledgement timestamp remain locked.</div>
                 <div class="n9-form-grid" style="margin-bottom:8px">
-                  <div class="n9-sp-field" style="margin-bottom:2px"><label>${esc(formCfg.fullName.label)} *</label><input name="fullName" required value="${esc(ca.fullName)}"></div>
-                  <div class="n9-sp-field" style="margin-bottom:2px"><label>${esc(formCfg.className.label)} *</label><input name="className" required value="${esc(ca.className)}"></div>
-                  <div class="n9-sp-field" style="margin-bottom:2px"><label>${esc(formCfg.rollNo.label)}</label><input name="rollNo" value="${esc(ca.rollNo || '')}"></div>
+                  <div class="n9-sp-field" style="margin-bottom:2px"><label>Name *</label><input name="fullName" required value="${esc(ca.fullName)}"></div>
+                  <div class="n9-sp-field" style="margin-bottom:2px"><label>Branch (If any)</label><input name="branch" value="${esc(ca.branch || '')}" placeholder="e.g. Main / Motijheel / Day"></div>
+                  <div class="n9-sp-field" style="margin-bottom:2px"><label>Educational Level *</label><input name="educationalLevel" list="n9-ca-edu-levels" required value="${esc(ca.educationalLevel || ca.className || '')}"></div>
+                  <div class="n9-sp-field" style="margin-bottom:2px"><label>Phone Number *</label><input name="phone" type="tel" required value="${esc(ca.phone || '')}"></div>
+                  <div class="n9-sp-field" style="margin-bottom:2px"><label>Whatsapp Number *</label><input name="whatsappNumber" type="tel" required value="${esc(ca.whatsappNumber || ca.phone || '')}"></div>
+                  <div class="n9-sp-field" style="margin-bottom:2px"><label>Facebook Profile URL *</label><input name="facebookUrl" type="url" required value="${esc(ca.facebookUrl || '')}" placeholder="https://www.facebook.com/..."></div>
+                  <div class="n9-sp-field" style="margin-bottom:2px"><label>Instagram Profile URL</label><input name="instagramUrl" type="text" value="${esc(ca.instagramUrl || '')}" placeholder="https://www.instagram.com/... or @handle"></div>
+                  <div class="n9-sp-field" style="margin-bottom:2px"><label>Social Followers</label><input name="socialFollowers" value="${esc(ca.socialFollowers || '')}"></div>
+                  <div class="n9-sp-field full" style="margin-bottom:2px"><label>How many participants can you bring approximately?</label><input name="estimatedParticipants" value="${esc(ca.estimatedParticipants || '')}"></div>
+                  <div class="n9-sp-field full" style="margin-bottom:2px"><label>Previous experience of being a Campus Ambassador</label><textarea name="previousExperience" rows="2" style="resize:vertical">${esc(ca.previousExperience || '')}</textarea></div>
+                  <div class="n9-sp-field full" style="margin-bottom:2px"><label>Achievement as a Campus Ambassador</label><textarea name="caAchievement" rows="2" style="resize:vertical">${esc(ca.caAchievement || '')}</textarea></div>
+                  <div class="n9-sp-field full" style="margin-bottom:2px"><label>Connected Institutional Clubs</label><textarea name="institutionalClubs" rows="2" style="resize:vertical">${esc(ca.institutionalClubs || '')}</textarea></div>
+                  <div class="n9-sp-field full" style="margin-bottom:2px"><label>Extra-Curricular Activities</label><textarea name="extraCurricularActivities" rows="2" style="resize:vertical">${esc(ca.extraCurricularActivities || '')}</textarea></div>
                   <div class="n9-sp-field full" style="margin-bottom:2px">
-                    <label>Replace Photo (optional, original high-resolution)</label>
+                    <label>Replace Picture (optional, original high-resolution)</label>
                     ${renderPhotoWarningBanner()}
                     <input id="n9-ca-edit-photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*">
                     <div id="n9-ca-edit-photo-meta" style="margin-top:6px;font-size:11.5px;color:#5a454d" hidden></div>
@@ -7397,7 +7561,7 @@
                     </div>
                     <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;font-size:11.5px;color:#4a353d;text-transform:none;letter-spacing:0;cursor:pointer">
                       <input type="checkbox" id="n9-ca-edit-photo-ack" style="width:auto;margin-top:2px;accent-color:#8c1339">
-                      <span>If replacing my photo, I confirm my face is clearly visible against a clean, clear background.</span>
+                      <span>If replacing my picture, I confirm my face is clearly visible against a clean, clear background.</span>
                     </label>
                   </div>
                 </div>
@@ -7458,15 +7622,29 @@
           e.preventDefault();
           const fd = new FormData(e.target);
           const fullName = String(fd.get('fullName') || '').trim();
-          const className = String(fd.get('className') || '').trim();
-          const rollNo = String(fd.get('rollNo') || '').trim();
+          const branch = String(fd.get('branch') || '').trim();
+          const educationalLevel = String(fd.get('educationalLevel') || '').trim();
+          const phone = String(fd.get('phone') || '').trim();
+          const whatsappNumber = String(fd.get('whatsappNumber') || '').trim();
+          const facebookUrl = String(fd.get('facebookUrl') || '').trim();
+          const instagramUrl = String(fd.get('instagramUrl') || '').trim();
+          const socialFollowers = String(fd.get('socialFollowers') || '').trim();
+          const estimatedParticipants = String(fd.get('estimatedParticipants') || '').trim();
+          const previousExperience = String(fd.get('previousExperience') || '').trim();
+          const caAchievement = String(fd.get('caAchievement') || '').trim();
+          const institutionalClubs = String(fd.get('institutionalClubs') || '').trim();
+          const extraCurricularActivities = String(fd.get('extraCurricularActivities') || '').trim();
           const photoInp = document.getElementById('n9-ca-edit-photo');
           const errEl = document.getElementById('n9-ca-edit-err');
           const saveBtn = document.getElementById('n9-ca-edit-save');
           if (errEl) errEl.textContent = '';
 
-          if (!fullName || !className) {
-            if (errEl) errEl.textContent = 'Full Name and Class are required.';
+          if (!fullName || !educationalLevel || !phone || !whatsappNumber || !facebookUrl) {
+            if (errEl) errEl.textContent = 'Name, Educational Level, Phone, Whatsapp Number, and Facebook Profile URL are required.';
+            return;
+          }
+          if (!/^https:\/\//i.test(facebookUrl)) {
+            if (errEl) errEl.textContent = 'Facebook Profile URL must start with https://';
             return;
           }
 
@@ -7558,8 +7736,19 @@
           try {
             const updated = await window.NDOBAC_AUTH.updateMyCaRegistration({
               fullName,
-              className,
-              rollNo,
+              branch,
+              educationalLevel,
+              className: educationalLevel,
+              phone,
+              whatsappNumber,
+              facebookUrl,
+              instagramUrl,
+              socialFollowers,
+              previousExperience,
+              caAchievement,
+              estimatedParticipants,
+              institutionalClubs,
+              extraCurricularActivities,
               ...photoPayload
             });
             showToast('CA profile updated');
@@ -7575,29 +7764,124 @@
         return;
       }
 
-      const rollEnabled = formCfg.rollNo.enabled !== false;
-      const phoneEnabled = formCfg.phone.enabled !== false;
       const activeCustomQuestions = (customQuestions || []).filter(q => q && q.enabled !== false && q.label);
+      const fTs = gf('timestampInfo');
+      const fEm = gf('email');
+      const fNm = gf('fullName');
+      const fIn = gf('institutionName');
+      const fBr = gf('branch');
+      const fEd = gf('educationalLevel');
+      const fRn = gf('rollNo');
+      const fPh = gf('phone');
+      const fWa = gf('whatsappNumber');
+      const fFb = gf('facebookUrl');
+      const fIg = gf('instagramUrl');
+      const fSf = gf('socialFollowers');
+      const fEp = gf('estimatedParticipants');
+      const fPx = gf('previousExperience');
+      const fAc = gf('caAchievement');
+      const fCl = gf('institutionalClubs');
+      const fEc = gf('extraCurricularActivities');
+      const fPt = gf('photo');
+      const fOb = gf('obacMemberRef');
+      const fAk = gf('acknowledgement');
+
       box.innerHTML = `
-        <div class="n9-sp-signed">Verified Google Email (locked): <strong>${esc(user.email)}</strong></div>
-        <h3 class="n9-sp-title left">Apply as Campus Ambassador</h3>
-        <p class="n9-sp-sub left">Submit one application per verified Google account. Selected ambassadors will receive their permanent CA code here and via email.</p>
+        ${eduLevelsDatalistHtml}
+        <div class="n9-sp-signed">
+          <span style="display:block;font-size:11px;color:#6f5b63;margin-bottom:2px">Timestamp: ${esc(fTs.placeholder || 'Auto-recorded on submission')}</span>
+          Verified Google Account: <strong>${esc(user.email)}</strong>
+        </div>
+        <h3 class="n9-sp-title left">${esc(formTitle || 'Apply as Campus Ambassador')}</h3>
+        <p class="n9-sp-sub left">${esc(formSubtitle || 'Complete all fields below (one application per verified Google account). Selected ambassadors receive their permanent CA code here and via email.')}</p>
         <form id="n9-ca-form" novalidate>
-          <div class="n9-form-grid" style="margin-bottom:8px">
-            <div class="n9-sp-field" style="margin-bottom:2px"><label>${esc(formCfg.fullName.label)} *</label><input name="fullName" required value="${esc(user.displayName || '')}" placeholder="${esc(formCfg.fullName.placeholder)}"></div>
-            <div class="n9-sp-field" style="margin-bottom:2px"><label>${esc(formCfg.institutionName.label)} *</label><input name="institutionName" required placeholder="${esc(formCfg.institutionName.placeholder)}"></div>
-            <div class="n9-sp-field" style="margin-bottom:2px"><label>${esc(formCfg.className.label)} *</label><input name="className" required placeholder="${esc(formCfg.className.placeholder)}"></div>
-            ${rollEnabled ? `<div class="n9-sp-field" style="margin-bottom:2px"><label>${esc(formCfg.rollNo.label)}${formCfg.rollNo.required ? ' *' : ''}</label><input name="rollNo" ${formCfg.rollNo.required ? 'required' : ''} placeholder="${esc(formCfg.rollNo.placeholder)}"></div>` : ''}
-            ${phoneEnabled ? `<div class="n9-sp-field" style="margin-bottom:2px"><label>${esc(formCfg.phone.label)}${formCfg.phone.required ? ' *' : ''}</label><input name="phone" type="tel" inputmode="tel" autocomplete="tel" ${formCfg.phone.required ? 'required' : ''} placeholder="${esc(formCfg.phone.placeholder)}"></div>` : ''}
-            ${activeCustomQuestions.map(q => `
+          <div class="n9-form-grid" style="margin-bottom:10px">
+            <div class="n9-sp-field" style="margin-bottom:2px">
+              <label>${esc(fTs.label)}</label>
+              <input type="text" value="${esc(fTs.placeholder || 'Auto-recorded on submission')}" readonly disabled style="background:#f5eff1;color:#6f5b63;cursor:not-allowed">
+            </div>
+            <div class="n9-sp-field" style="margin-bottom:2px">
+              <label>${esc(fEm.label)} *</label>
+              <input type="email" value="${esc(user.email)}" readonly disabled style="background:#f5eff1;color:#3d2b32;font-weight:600;cursor:not-allowed">
+            </div>
+            <div class="n9-sp-field" style="margin-bottom:2px">
+              <label>${esc(fNm.label)} *</label>
+              <input name="fullName" required value="${esc(user.displayName || '')}" placeholder="${esc(fNm.placeholder)}">
+            </div>
+            <div class="n9-sp-field" style="margin-bottom:2px">
+              <label>${esc(fIn.label)} *</label>
+              <input name="institutionName" required placeholder="${esc(fIn.placeholder)}">
+            </div>
+            ${fBr.enabled !== false ? `
+              <div class="n9-sp-field" style="margin-bottom:2px">
+                <label>${esc(fBr.label)}${fBr.required ? ' *' : ''}</label>
+                <input name="branch" ${fBr.required ? 'required' : ''} placeholder="${esc(fBr.placeholder)}">
+              </div>` : ''}
+            ${fEd.enabled !== false ? `
+              <div class="n9-sp-field" style="margin-bottom:2px">
+                <label>${esc(fEd.label)}${fEd.required ? ' *' : ''}</label>
+                <input name="educationalLevel" list="n9-ca-edu-levels" ${fEd.required ? 'required' : ''} placeholder="${esc(fEd.placeholder)}">
+              </div>` : ''}
+            ${fRn.enabled !== false ? `
+              <div class="n9-sp-field" style="margin-bottom:2px">
+                <label>${esc(fRn.label)}${fRn.required ? ' *' : ''}</label>
+                <input name="rollNo" ${fRn.required ? 'required' : ''} placeholder="${esc(fRn.placeholder)}">
+              </div>` : ''}
+            ${fPh.enabled !== false ? `
+              <div class="n9-sp-field" style="margin-bottom:2px">
+                <label>${esc(fPh.label)}${fPh.required ? ' *' : ''}</label>
+                <input id="n9-ca-phone-inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" ${fPh.required ? 'required' : ''} placeholder="${esc(fPh.placeholder)}">
+              </div>` : ''}
+            ${fWa.enabled !== false ? `
+              <div class="n9-sp-field" style="margin-bottom:2px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <label style="margin:0">${esc(fWa.label)}${fWa.required ? ' *' : ''}</label>
+                  ${fPh.enabled !== false ? `<button type="button" id="n9-ca-same-wa" style="background:none;border:none;padding:0;color:#8c1339;font-size:11px;font-weight:700;cursor:pointer;text-decoration:underline">Same as Phone</button>` : ''}
+                </div>
+                <input id="n9-ca-wa-inp" name="whatsappNumber" type="tel" inputmode="tel" ${fWa.required ? 'required' : ''} placeholder="${esc(fWa.placeholder)}">
+              </div>` : ''}
+            ${fFb.enabled !== false ? `
+              <div class="n9-sp-field" style="margin-bottom:2px">
+                <label>${esc(fFb.label)}${fFb.required ? ' *' : ''}</label>
+                <input name="facebookUrl" type="url" ${fFb.required ? 'required' : ''} placeholder="${esc(fFb.placeholder)}">
+              </div>` : ''}
+            ${fIg.enabled !== false ? `
+              <div class="n9-sp-field" style="margin-bottom:2px">
+                <label>${esc(fIg.label)}${fIg.required ? ' *' : ''}</label>
+                <input name="instagramUrl" type="text" ${fIg.required ? 'required' : ''} placeholder="${esc(fIg.placeholder)}">
+              </div>` : ''}
+            ${fSf.enabled !== false ? `
+              <div class="n9-sp-field" style="margin-bottom:2px">
+                <label>${esc(fSf.label)}${fSf.required ? ' *' : ''}</label>
+                <input name="socialFollowers" type="text" ${fSf.required ? 'required' : ''} placeholder="${esc(fSf.placeholder)}">
+              </div>` : ''}
+            ${fEp.enabled !== false ? `
+              <div class="n9-sp-field" style="margin-bottom:2px">
+                <label>${esc(fEp.label)}${fEp.required ? ' *' : ''}</label>
+                <input name="estimatedParticipants" type="text" ${fEp.required ? 'required' : ''} placeholder="${esc(fEp.placeholder)}">
+              </div>` : ''}
+            ${fPx.enabled !== false ? `
               <div class="n9-sp-field full" style="margin-bottom:2px">
-                <label>${esc(q.label)}${q.required ? ' *' : ''}</label>
-                ${q.longText !== false
-                  ? `<textarea class="n9-ca-custom-q" data-ca-qid="${esc(q.id)}" rows="4" ${q.required ? 'required' : ''} placeholder="${esc(q.placeholder || 'Write your detailed answer here (write as much as you like)...')}" style="min-height:105px;resize:vertical;line-height:1.55"></textarea>`
-                  : `<input type="text" class="n9-ca-custom-q" data-ca-qid="${esc(q.id)}" ${q.required ? 'required' : ''} placeholder="${esc(q.placeholder || '')}">`}
-              </div>`).join('')}
+                <label>${esc(fPx.label)}${fPx.required ? ' *' : ''}</label>
+                <textarea name="previousExperience" rows="3" ${fPx.required ? 'required' : ''} placeholder="${esc(fPx.placeholder)}" style="resize:vertical;line-height:1.5"></textarea>
+              </div>` : ''}
+            ${fAc.enabled !== false ? `
+              <div class="n9-sp-field full" style="margin-bottom:2px">
+                <label>${esc(fAc.label)}${fAc.required ? ' *' : ''}</label>
+                <textarea name="caAchievement" rows="2" ${fAc.required ? 'required' : ''} placeholder="${esc(fAc.placeholder)}" style="resize:vertical;line-height:1.5"></textarea>
+              </div>` : ''}
+            ${fCl.enabled !== false ? `
+              <div class="n9-sp-field full" style="margin-bottom:2px">
+                <label>${esc(fCl.label)}${fCl.required ? ' *' : ''}</label>
+                <textarea name="institutionalClubs" rows="2" ${fCl.required ? 'required' : ''} placeholder="${esc(fCl.placeholder)}" style="resize:vertical;line-height:1.5"></textarea>
+              </div>` : ''}
+            ${fEc.enabled !== false ? `
+              <div class="n9-sp-field full" style="margin-bottom:2px">
+                <label>${esc(fEc.label)}${fEc.required ? ' *' : ''}</label>
+                <textarea name="extraCurricularActivities" rows="2" ${fEc.required ? 'required' : ''} placeholder="${esc(fEc.placeholder)}" style="resize:vertical;line-height:1.5"></textarea>
+              </div>` : ''}
             <div class="n9-sp-field full" style="margin-bottom:2px">
-              <label>${esc(formCfg.photo.label)} *</label>
+              <label>${esc(fPt.label)} *</label>
               ${renderPhotoWarningBanner()}
               <input id="n9-ca-photo-inp" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*" required>
               <div id="n9-ca-photo-prev-wrap" hidden style="margin-top:8px;display:flex;align-items:center;gap:10px">
@@ -7616,21 +7900,48 @@
               </div>
               <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;font-size:12px;color:#991b1b;font-weight:600;text-transform:none;letter-spacing:0;cursor:pointer">
                 <input type="checkbox" id="n9-ca-photo-ack" style="width:auto;margin-top:2px;accent-color:#b91c1c" required>
-                <span>I confirm my face is clearly visible with a clean, clear background.</span>
+                <span>${esc(photoConfirmText || defaultPhotoConfirm)}</span>
               </label>
+            </div>
+            ${fOb.enabled !== false ? `
+              <div class="n9-sp-field full" style="margin-bottom:2px">
+                <label>${esc(fOb.label)}${fOb.required ? ' *' : ''}</label>
+                <input name="obacMemberRef" type="text" ${fOb.required ? 'required' : ''} placeholder="${esc(fOb.placeholder)}">
+              </div>` : ''}
+            ${activeCustomQuestions.map(q => `
+              <div class="n9-sp-field full" style="margin-bottom:2px">
+                <label>${esc(q.label)}${q.required ? ' *' : ''}</label>
+                ${q.longText !== false
+                  ? `<textarea class="n9-ca-custom-q" data-ca-qid="${esc(q.id)}" rows="3" ${q.required ? 'required' : ''} placeholder="${esc(q.placeholder || 'Write your answer here...')}" style="min-height:85px;resize:vertical;line-height:1.55"></textarea>`
+                  : `<input type="text" class="n9-ca-custom-q" data-ca-qid="${esc(q.id)}" ${q.required ? 'required' : ''} placeholder="${esc(q.placeholder || '')}">`}
+              </div>`).join('')}
+            <div class="n9-sp-field full" style="margin-bottom:2px">
+              <label>${esc(fAk.label)} *</label>
+              <div style="padding:11px 13px;border-radius:10px;background:#faf5f7;border:1px solid #dfd0d6">
+                <label style="display:flex;align-items:flex-start;gap:9px;font-size:12px;color:#2b1820;font-weight:600;text-transform:none;letter-spacing:0;line-height:1.55;cursor:pointer;margin:0">
+                  <input type="checkbox" id="n9-ca-final-ack" style="width:auto;margin-top:3px;accent-color:#8c1339" required>
+                  <span>${esc(acknowledgementText || fAk.placeholder || defaultAckText)}</span>
+                </label>
+              </div>
             </div>
           </div>
           <div id="n9-ca-err" class="n9-sp-err"></div>
           <div class="n9-reg-form-actions" style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px">
             <button type="button" class="n9-sp-pill" id="n9-ca-cancel" style="padding:10px 18px">Cancel</button>
-            <button type="submit" class="n9-sp-primary inline" id="n9-ca-sub">Submit CA Application &rarr;</button>
+            <button type="submit" class="n9-sp-primary inline" id="n9-ca-sub">${esc(submitButtonText || 'Submit CA Application')} &rarr;</button>
           </div>
         </form>`;
+
+      document.getElementById('n9-ca-same-wa')?.addEventListener('click', () => {
+        const ph = document.getElementById('n9-ca-phone-inp');
+        const wa = document.getElementById('n9-ca-wa-inp');
+        if (ph && wa && ph.value.trim()) wa.value = ph.value.trim();
+      });
 
       box.querySelectorAll('textarea.n9-ca-custom-q').forEach(ta => {
         ta.addEventListener('input', () => {
           ta.style.height = 'auto';
-          ta.style.height = Math.max(110, ta.scrollHeight + 4) + 'px';
+          ta.style.height = Math.max(85, ta.scrollHeight + 4) + 'px';
         });
       });
 
@@ -7692,9 +8003,20 @@
         const fd = new FormData(e.target);
         const fullName = String(fd.get('fullName') || '').trim();
         const institutionName = String(fd.get('institutionName') || '').trim();
-        const className = String(fd.get('className') || '').trim();
-        const rollNo = String(fd.get('rollNo') || '').trim();
+        const branch = String(fd.get('branch') || '').trim();
+        const educationalLevel = String(fd.get('educationalLevel') || '').trim();
         const phone = String(fd.get('phone') || '').trim();
+        const whatsappNumber = String(fd.get('whatsappNumber') || '').trim();
+        const facebookUrl = String(fd.get('facebookUrl') || '').trim();
+        const instagramUrl = String(fd.get('instagramUrl') || '').trim();
+        const socialFollowers = String(fd.get('socialFollowers') || '').trim();
+        const previousExperience = String(fd.get('previousExperience') || '').trim();
+        const caAchievement = String(fd.get('caAchievement') || '').trim();
+        const estimatedParticipants = String(fd.get('estimatedParticipants') || '').trim();
+        const institutionalClubs = String(fd.get('institutionalClubs') || '').trim();
+        const extraCurricularActivities = String(fd.get('extraCurricularActivities') || '').trim();
+        const obacMemberRef = String(fd.get('obacMemberRef') || '').trim();
+        const rollNo = String(fd.get('rollNo') || '').trim();
         const errEl = document.getElementById('n9-ca-err');
         const subBtn = document.getElementById('n9-ca-sub');
         const progWrap = document.getElementById('n9-ca-prog-wrap');
@@ -7705,16 +8027,30 @@
         const fallbackDriveUrl = fallbackInp ? String(fallbackInp.value || '').trim() : '';
         if (errEl) errEl.textContent = '';
 
-        if (!fullName || !institutionName || !className) {
-          if (errEl) errEl.textContent = 'Please fill in Full Name, Institution Name, and Class.';
+        const needField = k => gf(k).enabled !== false && Boolean(gf(k).required);
+        const missingLabels = [];
+        if (!fullName) missingLabels.push(fNm.label);
+        if (!institutionName) missingLabels.push(fIn.label);
+        if (needField('branch') && !branch) missingLabels.push(fBr.label);
+        if (needField('educationalLevel') && !educationalLevel) missingLabels.push(fEd.label);
+        if (needField('rollNo') && !rollNo) missingLabels.push(fRn.label);
+        if (needField('phone') && !phone) missingLabels.push(fPh.label);
+        if (needField('whatsappNumber') && !whatsappNumber) missingLabels.push(fWa.label);
+        if (needField('facebookUrl') && !facebookUrl) missingLabels.push(fFb.label);
+        if (needField('instagramUrl') && !instagramUrl) missingLabels.push(fIg.label);
+        if (needField('socialFollowers') && !socialFollowers) missingLabels.push(fSf.label);
+        if (needField('estimatedParticipants') && !estimatedParticipants) missingLabels.push(fEp.label);
+        if (needField('previousExperience') && !previousExperience) missingLabels.push(fPx.label);
+        if (needField('caAchievement') && !caAchievement) missingLabels.push(fAc.label);
+        if (needField('institutionalClubs') && !institutionalClubs) missingLabels.push(fCl.label);
+        if (needField('extraCurricularActivities') && !extraCurricularActivities) missingLabels.push(fEc.label);
+        if (needField('obacMemberRef') && !obacMemberRef) missingLabels.push(fOb.label);
+        if (missingLabels.length) {
+          if (errEl) errEl.textContent = `Please fill in required fields: ${missingLabels.join(', ')}.`;
           return;
         }
-        if (rollEnabled && formCfg.rollNo.required && !rollNo) {
-          if (errEl) errEl.textContent = `${formCfg.rollNo.label} is required.`;
-          return;
-        }
-        if (phoneEnabled && formCfg.phone.required && !phone) {
-          if (errEl) errEl.textContent = `${formCfg.phone.label} is required.`;
+        if (facebookUrl && !/^https:\/\//i.test(facebookUrl)) {
+          if (errEl) errEl.textContent = `${fFb.label} must be a valid https:// link.`;
           return;
         }
         const customAnswersPayload = {};
@@ -7731,13 +8067,19 @@
           }
         }
         if (!selectedPhotoFile && !fallbackDriveUrl) {
-          if (errEl) errEl.textContent = 'Please select your original photo (full resolution supported).';
+          if (errEl) errEl.textContent = `Please upload your picture (${fPt.label}).`;
           return;
         }
         const photoAck = document.getElementById('n9-ca-photo-ack');
         if (photoAck && !photoAck.checked) {
           if (errEl) errEl.textContent = 'Please confirm the photo requirement checkbox before submitting.';
           photoAck.focus();
+          return;
+        }
+        const finalAck = document.getElementById('n9-ca-final-ack');
+        if (!finalAck || !finalAck.checked) {
+          if (errEl) errEl.textContent = `Please check the ${fAk.label} box to submit your application.`;
+          finalAck?.focus();
           return;
         }
 
@@ -7786,7 +8128,7 @@
           } catch (uploadErr) {
             if (subBtn) {
               subBtn.disabled = false;
-              subBtn.textContent = 'Submit CA Application \u2192';
+              subBtn.textContent = `${submitButtonText || 'Submit CA Application'} \u2192`;
             }
             if (progWrap) progWrap.hidden = true;
             if (fallbackWrap) fallbackWrap.hidden = false;
@@ -7807,9 +8149,22 @@
           const created = await window.NDOBAC_AUTH.registerCampusAmbassador({
             fullName,
             institutionName,
-            className,
+            branch,
+            educationalLevel,
+            className: educationalLevel,
             rollNo,
             phone,
+            whatsappNumber,
+            facebookUrl,
+            instagramUrl,
+            socialFollowers,
+            previousExperience,
+            caAchievement,
+            estimatedParticipants,
+            institutionalClubs,
+            extraCurricularActivities,
+            obacMemberRef,
+            acknowledged: true,
             customAnswers: customAnswersPayload,
             ...photoMetaPayload
           });
@@ -7819,7 +8174,7 @@
         } catch (err) {
           if (subBtn) {
             subBtn.disabled = false;
-            subBtn.textContent = 'Submit CA Application \u2192';
+            subBtn.textContent = `${submitButtonText || 'Submit CA Application'} \u2192`;
           }
           if (err && typeof err === 'object' && 'ca' in err && err.ca) {
             clearLocalPreview();
@@ -7838,8 +8193,13 @@
         window.NDOBAC_AUTH.getMyCaRegistration()
       ]);
       if (cfgResult) {
+        if (cfgResult.formTitle) formTitle = cfgResult.formTitle;
+        if (cfgResult.formSubtitle) formSubtitle = cfgResult.formSubtitle;
+        if (cfgResult.submitButtonText) submitButtonText = cfgResult.submitButtonText;
         if (cfgResult.formFieldsConfig) formCfg = { ...fallbackFields, ...cfgResult.formFieldsConfig };
         if (cfgResult.photoWarningText) photoWarningText = cfgResult.photoWarningText;
+        if (cfgResult.photoConfirmText) photoConfirmText = cfgResult.photoConfirmText;
+        if (cfgResult.acknowledgementText) acknowledgementText = cfgResult.acknowledgementText;
         if (Array.isArray(cfgResult.customQuestions)) customQuestions = cfgResult.customQuestions;
       }
       await renderCaCard(existing);
@@ -7942,11 +8302,12 @@
   }
 
   function renderNaf9() {
+    renderedViews.add('naf-9');
     const el = document.getElementById('view-naf-9');
     if (!el) return;
     if (!STATE.naf9) STATE.naf9 = clone(DEFAULT_STATE.naf9);
     const d = STATE.naf9;
-    const bannerSrc = resolveImg(d.banner);
+    const bannerHtml = d.banner ? renderMedia(d.banner, { alt: '9th National Adventure Festival 2027 banner', sizes: '(max-width:960px) 92vw, 500px' }) : '';
     const soloCount = d.segments.filter(s => matchesNaf9Category(s.category, 'SOLO')).length;
     const sigCount = d.segments.filter(s => matchesNaf9Category(s.category, 'SIGNATURE')).length;
     const teamCount = d.segments.filter(s => matchesNaf9Category(s.category, 'TEAM')).length;
@@ -7969,7 +8330,7 @@
           <div class="n9-hero-grid">
             <div>
               <div class="n9-eyebrow">
-                <img class="n9-shield-img" src="images/naf9-shield.png" alt="IX NAF shield badge">
+                <img class="n9-shield-img" src="/assets/opt/naf9-shield-140w.webp" width="140" height="162" decoding="async" alt="IX NAF shield badge">
                 <div class="n9-eyebrow-txt">
                   <small>${esc(d.editionTag)}</small>
                   <span>${esc(d.venueTag)}</span>
@@ -7994,7 +8355,7 @@
             </div>
             <div class="n9-showcase-card">
               <div class="n9-banner-inner">
-                ${bannerSrc ? `<img src="${esc(bannerSrc)}" alt="9th National Adventure Festival 2027 banner">` : ''}
+                ${bannerHtml}
               </div>
               <div class="n9-countdown-card">
                 <div class="n9-cd-head">
@@ -8166,20 +8527,59 @@
     wireMediaFallbacksAndLightbox(el);
   }
 
-  function renderAll() {
+  const renderedViews = new Set();
+
+  function renderViewByName(name) {
+    if (name === 'home') renderHome();
+    else if (name === 'about') renderAbout();
+    else if (name === 'administration') renderAdministration();
+    else if (name === 'partners') renderPartners();
+    else if (name === 'alumni') renderAlumni();
+    else if (name === 'gallery') renderGallery();
+    else if (name === 'naf-9') renderNaf9();
+    else if (['naf-5', 'naf-6', 'naf-7', 'naf-8'].includes(name)) renderNafView(name);
+  }
+
+  function renderAll(forceAll) {
+    if (forceAll) {
+      renderHome();
+      renderAbout();
+      renderAdministration();
+      renderPartners();
+      renderAlumni();
+      ['naf-5', 'naf-6', 'naf-7', 'naf-8'].forEach(renderNafView);
+      renderNaf9();
+      renderGallery();
+      return;
+    }
+    renderedViews.clear();
     renderHome();
-    renderAbout();
-    renderAdministration();
-    renderPartners();
-    renderAlumni();
-    ['naf-5', 'naf-6', 'naf-7', 'naf-8'].forEach(renderNafView);
-    renderNaf9();
-    renderGallery();
+    if (currentView && currentView !== 'home') {
+      renderViewByName(currentView);
+    }
+  }
+
+  function bindImgFallback(img, onFail) {
+    if (!img || img.dataset.errWired) return;
+    img.dataset.errWired = '1';
+    img.addEventListener('error', () => {
+      const fb = img.dataset.fallbackSrc;
+      if (fb && !img.dataset.fbUsed) {
+        img.dataset.fbUsed = '1';
+        const pic = img.closest('picture');
+        if (pic) pic.querySelectorAll('source').forEach(s => s.remove());
+        img.removeAttribute('srcset');
+        img.src = fb;
+        return;
+      }
+      if (onFail) onFail();
+    });
   }
 
   function wireMediaFallbacksAndLightbox(root) {
-    root.querySelectorAll('.about .photo img').forEach(img => {
-      img.addEventListener('error', () => img.closest('.photo')?.classList.add('missing'));
+    root.querySelectorAll('img').forEach(img => {
+      const photoBox = img.closest('.photo');
+      bindImgFallback(img, photoBox ? () => photoBox.classList.add('missing') : null);
     });
     root.querySelectorAll('[data-lb]').forEach(el => {
       el.addEventListener('click', () => openLightbox(el.dataset.lb, el.dataset.cap));
@@ -8302,6 +8702,7 @@
   }
 
   function renderGallery() {
+    renderedViews.add('gallery');
     const el = document.getElementById('view-gallery');
     if (!el) return;
     const gState = ensureGalleryState();
@@ -8313,7 +8714,10 @@
         activeGalAlbum = null;
       } else {
         const countLabel = album.photos.length === 1 ? '1 Photo' : `${album.photos.length} Photos`;
-        const showCover = album.showCoverInAlbum && album.cover;
+        const coverMedia = album.showCoverInAlbum && album.cover
+          ? renderMedia(album.cover, { alt: album.title + ' cover', sizes: '(max-width:720px) 92vw, 240px' })
+          : '';
+        const showCover = Boolean(coverMedia);
         const styleCls = `style-${album.coverStyle || 'photo'}`;
         const fitCls = album.coverFit === 'contain' ? 'fit-contain' : '';
         el.innerHTML = `
@@ -8327,7 +8731,7 @@
               <div class="gal-album-banner-bar${showCover ? '' : ' no-cover'}">
                 ${showCover ? `
                   <div class="gal-banner-preview ${styleCls} ${fitCls}">
-                    <img src="${esc(resolveImg(album.cover))}" alt="${esc(album.title)} cover">
+                    ${coverMedia}
                   </div>` : ''}
                 <div class="gal-album-banner-info">
                   ${album.insideKicker ? `<div class="gal-kicker" style="margin-bottom:8px">${esc(album.insideKicker)}</div>` : ''}
@@ -8342,11 +8746,16 @@
 
               <div class="gal-photo-grid${album.photoFit === 'contain' ? ' fit-contain' : ''}">
                 ${album.photos.length
-                  ? album.photos.map((p, idx) => `
-                    <div class="gal-photo-card" data-lb="${esc(resolveImg(p.src))}" data-cap="${esc(p.caption || `${album.title} — Photo ${idx + 1}`)}">
-                      <img src="${esc(resolveImg(p.src))}" alt="${esc(p.caption || `${album.title} photo ${idx + 1}`)}" loading="lazy">
-                      ${p.caption ? `<div class="gal-photo-cap">${esc(p.caption)}</div>` : ''}
-                    </div>`).join('')
+                  ? album.photos.map((p, idx) => {
+                      const lbSrc = resolveImg(p.src);
+                      const pMedia = lbSrc ? renderMedia(p.src, { alt: p.caption || `${album.title} photo ${idx + 1}`, sizes: '(max-width:720px) 92vw, 360px' }) : '';
+                      if (!pMedia) return '';
+                      return `
+                        <div class="gal-photo-card" data-lb="${esc(lbSrc)}" data-cap="${esc(p.caption || `${album.title} — Photo ${idx + 1}`)}">
+                          ${pMedia}
+                          ${p.caption ? `<div class="gal-photo-cap">${esc(p.caption)}</div>` : ''}
+                        </div>`;
+                    }).join('')
                   : `<div class="gal-empty">
                       ${imgIconSvg}
                       <h4>No Photos Uploaded Yet</h4>
@@ -8403,7 +8812,7 @@
                       ${a.tag ? `<span class="gal-tag-pill${a.kind === 'custom' ? ' is-custom' : (a.is6th ? ' is-6th' : '')}">${esc(a.tag)}</span>` : ''}
                       <span class="gal-count-badge">${countTxt}</span>
                       ${a.cover
-                        ? `<img src="${esc(resolveImg(a.cover))}" alt="${esc(a.title)} cover" loading="lazy">`
+                        ? (renderMedia(a.cover, { alt: a.title + ' cover', sizes: '(max-width:720px) 92vw, 380px' }) || `<div class="gal-album-placeholder">${imgIconSvg}<span>No Cover Photo</span></div>`)
                         : `<div class="gal-album-placeholder">${imgIconSvg}<span>No Cover Photo</span></div>`}
                     </div>
                     <div class="gal-album-meta">
@@ -8463,9 +8872,21 @@
     if (apple) apple.href = nextHref;
   }
 
+  function openOperatorScannerLazy() {
+    if (window.NDOBAC_SCANNER?.openModal) {
+      void window.NDOBAC_SCANNER.openModal();
+      return;
+    }
+    const trigger = () => {
+      if (window.NDOBAC_SCANNER?.openModal) void window.NDOBAC_SCANNER.openModal();
+    };
+    window.addEventListener('load', trigger, { once: true });
+    document.addEventListener('DOMContentLoaded', trigger, { once: true });
+  }
+
   function openPage(id) {
     if (id === 'scanner') {
-      openOperatorScannerModal();
+      openOperatorScannerLazy();
       return;
     }
     if (id === 'naf') id = 'naf-9';
@@ -8474,6 +8895,7 @@
       renderGallery();
     }
     const name = pages[id] ? id : 'home';
+    if (!renderedViews.has(name)) renderViewByName(name);
     const switched = pages[name].hidden;
     currentView = name;
     for (const key in pages) pages[key].hidden = key !== name;
@@ -8764,13 +9186,14 @@
     { key: 'gallery', label: 'Gallery' },
     { key: 'naf', label: 'NAF Archives' },
     { key: 'payments', label: 'Payments' },
+    { key: 'ca', label: 'Campus Ambassadors' },
     { key: 'gate', label: 'Gate Access Codes' },
     { key: 'access', label: 'Access & Security' }
   ];
 
   function getPermittedTabs() {
     return CMS_TABS.filter(t => {
-      if (t.key === 'access' || t.key === 'gate' || t.key === 'payments') return isSuperAdmin();
+      if (['access', 'gate', 'payments', 'ca'].includes(t.key)) return isSuperAdmin();
       if (t.key === 'naf') return ['naf-5', 'naf-6', 'naf-7', 'naf-8', 'naf-9'].some(hasPageAccess);
       return hasPageAccess(t.key);
     });
@@ -8900,6 +9323,11 @@
     if (cmsTab === 'payments') {
       if (!isSuperAdmin()) { cmsBody.innerHTML = `<div class="cms-card"><p>Main Admin access required.</p></div>`; return; }
       renderCmsPayments();
+      return;
+    }
+    if (cmsTab === 'ca') {
+      if (!isSuperAdmin()) { cmsBody.innerHTML = `<div class="cms-card"><p>Main Admin access required.</p></div>`; return; }
+      renderCmsCa();
       return;
     }
     if (cmsTab === 'gate') {
@@ -9699,7 +10127,7 @@
       }
     };
 
-    document.getElementById('op-open-portal')?.addEventListener('click', () => openOperatorScannerModal());
+    document.getElementById('op-open-portal')?.addEventListener('click', () => openOperatorScannerLazy());
     document.getElementById('op-refresh')?.addEventListener('click', loadOperators);
     document.getElementById('op-create')?.addEventListener('click', async () => {
       const operatorName = document.getElementById('op-name').value.trim();
@@ -9774,35 +10202,7 @@
         </div>
         <div id="pm-list" style="font-size:12.5px;color:#a1a1aa">Loading payment methods…</div>
       </div>
-      <div id="pay-root"><p style="color:#a1a1aa;font-size:13px">Loading payments…</p></div>
-      <div class="cms-card" style="margin-top:16px">
-        <div class="cms-card-head">
-          <h4>Campus Ambassador (CA) Applications &amp; Selection</h4>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="cms-btn" id="ref-cfg-toggle">Referral Point Rules</button>
-            <button type="button" class="cms-btn" id="ca-recalc-pts" style="border-color:rgba(244,199,106,.45);color:#fde68a">Recalculate Points</button>
-            <button type="button" class="cms-btn" id="ca-cfg-toggle">CA Email &amp; Form Settings</button>
-            <button type="button" class="cms-btn" id="ca-admin-refresh">Refresh</button>
-          </div>
-        </div>
-        <div id="ref-cfg-wrap" hidden style="margin-bottom:14px;padding:12px;border-radius:10px;background:rgba(0,0,0,.3);border:1px solid rgba(244,199,106,.22)">
-          <div id="ref-cfg-root" style="font-size:12.5px;color:#a1a1aa">Loading referral settings…</div>
-        </div>
-        <div id="ca-cfg-wrap" hidden style="margin-bottom:14px;padding:12px;border-radius:10px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.1)">
-          <div id="ca-cfg-root" style="font-size:12.5px;color:#a1a1aa">Loading CA settings…</div>
-        </div>
-        <div id="ca-admin-edit-box"></div>
-        <div id="ca-admin-answers-box"></div>
-        <div id="ca-admin-photo-preview"></div>
-        <div id="ca-admin-root" style="overflow-x:auto"><p style="color:#a1a1aa;font-size:12.5px;margin:0">Loading CA applications…</p></div>
-      </div>
-      <div class="cms-card" style="margin-top:16px">
-        <div class="cms-card-head">
-          <h4>Club Member Referrals <span style="font-size:11px;font-weight:500;color:#9a9aa2">(Admin Only)</span></h4>
-          <button type="button" class="cms-btn" id="club-ref-refresh">Refresh</button>
-        </div>
-        <div id="club-ref-admin-root" style="overflow-x:auto"><p style="color:#a1a1aa;font-size:12.5px;margin:0">Loading club member referrals…</p></div>
-      </div>`;
+      <div id="pay-root"><p style="color:#a1a1aa;font-size:13px">Loading payments…</p></div>`;
 
     const pmFormWrap = document.getElementById('pm-form-wrap');
     const pmListEl = document.getElementById('pm-list');
@@ -10088,7 +10488,7 @@
                   : '';
           const refNote = res.referralAwarded ? ` · +${Number(res.referralPoints) || 0} ref pts` : '';
           showToast('Verified! Ticket ' + (res.ticketId || '') + refNote + note);
-          await Promise.all([load(), loadCaAdmin(), loadClubMemberReferralsAdmin()]);
+          await load();
         } catch (err) {
           btn.disabled = false;
           showToast(err instanceof Error ? err.message : 'Verify failed');
@@ -10132,7 +10532,7 @@
           try {
             await window.NDOBAC_AUTH.rejectPayment(id, reason);
             showToast('Payment rejected');
-            await Promise.all([load(), loadCaAdmin(), loadClubMemberReferralsAdmin()]);
+            await load();
           } catch (err) {
             showToast(err instanceof Error ? err.message : 'Reject failed');
           }
@@ -10149,7 +10549,7 @@
         try {
           await window.NDOBAC_AUTH.deletePayment(+btn.dataset.payDel);
           showToast('Registration deleted');
-          await Promise.all([load(), loadCaAdmin(), loadClubMemberReferralsAdmin()]);
+          await load();
         } catch (err) {
           showToast(err instanceof Error ? err.message : 'Delete failed');
         }
@@ -10173,25 +10573,126 @@
       }
     };
 
+    document.getElementById('pay-refresh')?.addEventListener('click', load);
+    await Promise.all([loadPm(), load()]);
+  }
+
+  async function renderCmsCa() {
+    cmsBody.innerHTML = `
+      <div style="margin-bottom:12px">
+        <div style="font-size:10px;letter-spacing:.14em;color:#f4c76a;font-weight:700;text-transform:uppercase">REGISTRATION &amp; SELECTION</div>
+        <h3 style="margin:2px 0 0;color:#fff;font-size:22px">Campus Ambassadors (CA)</h3>
+      </div>
+      <div class="cms-card" style="margin-top:16px">
+        <div class="cms-card-head">
+          <h4>CA Applications &amp; Selection Dashboard</h4>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="cms-btn" id="ca-export-xlsx" style="border-color:rgba(34,197,94,.5);color:#86efac">Export Excel (.xlsx)</button>
+            <button type="button" class="cms-btn" id="ca-sync-sheets" style="border-color:rgba(96,165,250,.5);color:#bfdbfe">Sync Sheets Backup</button>
+            <button type="button" class="cms-btn" id="ref-cfg-toggle">Referral Point Rules</button>
+            <button type="button" class="cms-btn" id="ca-recalc-pts" style="border-color:rgba(244,199,106,.45);color:#fde68a">Recalculate Points</button>
+            <button type="button" class="cms-btn" id="ca-form-toggle" style="border-color:rgba(244,199,106,.5);color:#fde68a">CA Form Editor</button>
+            <button type="button" class="cms-btn" id="ca-email-toggle" style="border-color:rgba(167,139,250,.5);color:#ddd6fe">CA Selection Email</button>
+            <button type="button" class="cms-btn" id="ca-admin-refresh">Refresh</button>
+          </div>
+        </div>
+        <div id="ca-sheets-status" style="margin-bottom:10px;font-size:11.5px;color:#9a9aa2">Checking Google Sheets backup status…</div>
+        <div id="ref-cfg-wrap" hidden style="margin-bottom:14px;padding:12px;border-radius:10px;background:rgba(0,0,0,.3);border:1px solid rgba(244,199,106,.22)">
+          <div id="ref-cfg-root" style="font-size:12.5px;color:#a1a1aa">Loading referral settings…</div>
+        </div>
+        <div id="ca-email-wrap" hidden style="margin-bottom:14px;padding:14px;border-radius:10px;background:rgba(0,0,0,.35);border:1px solid rgba(167,139,250,.3)">
+          <div id="ca-email-root" style="font-size:12.5px;color:#a1a1aa">Loading CA Selection Email settings…</div>
+        </div>
+        <div id="ca-form-wrap" hidden style="margin-bottom:14px;padding:14px;border-radius:10px;background:rgba(0,0,0,.35);border:1px solid rgba(244,199,106,.28)">
+          <div id="ca-form-root" style="font-size:12.5px;color:#a1a1aa">Loading CA Form Editor…</div>
+        </div>
+        <div id="ca-admin-edit-box"></div>
+        <div id="ca-admin-answers-box"></div>
+        <div id="ca-admin-photo-preview"></div>
+        <div id="ca-admin-root" style="overflow-x:auto"><p style="color:#a1a1aa;font-size:12.5px;margin:0">Loading CA applications…</p></div>
+      </div>
+      <div class="cms-card" style="margin-top:16px">
+        <div class="cms-card-head">
+          <h4>Club Member Referrals <span style="font-size:11px;font-weight:500;color:#9a9aa2">(Admin Only)</span></h4>
+          <button type="button" class="cms-btn" id="club-ref-refresh">Refresh</button>
+        </div>
+        <div id="club-ref-admin-root" style="overflow-x:auto"><p style="color:#a1a1aa;font-size:12.5px;margin:0">Loading club member referrals…</p></div>
+      </div>`;
+
     let adminCaPhotoUrls = [];
     const revokeAdminCaPhotoUrls = () => {
       adminCaPhotoUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (_) {} });
       adminCaPhotoUrls = [];
     };
 
-    const loadCaSettingsEditor = async () => {
-      const cfgRoot = document.getElementById('ca-cfg-root');
-      if (!cfgRoot) return;
+    const loadCaEmailEditor = async () => {
+      const emailRoot = document.getElementById('ca-email-root');
+      if (!emailRoot) return;
+      emailRoot.innerHTML = '<p style="margin:0;color:#a1a1aa">Loading Selection Email settings…</p>';
       try {
         const s = await window.NDOBAC_AUTH.getCaSettingsAdmin();
-        const f = s.formFieldsConfig;
+        emailRoot.innerHTML = `
+          <div style="font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#ddd6fe;margin-bottom:10px">CA Selection Email Template &amp; Group Link</div>
+          <div class="cms-grid">
+            <div class="cms-field full"><label>Official CA Facebook Group URL (https://)</label><input type="url" id="ca-s-fb" value="${esc(s.fbGroupUrl || '')}"></div>
+            <div class="cms-field full"><label>Selection Email Subject</label><input type="text" id="ca-s-subj" value="${esc(s.emailSubject || '')}"></div>
+            <div class="cms-field full">
+              <label>Selection Email Body Template (placeholders: <code>{{name}}</code>, <code>{{ca_code}}</code>, <code>{{institution}}</code>, <code>{{fb_group_url}}</code>)</label>
+              <textarea id="ca-s-body" rows="6" style="font-family:ui-monospace,monospace;font-size:12px">${esc(s.emailBodyTemplate || '')}</textarea>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap">
+            <button type="button" class="cms-btn primary" id="ca-email-save">Save Selection Email</button>
+            <span id="ca-email-msg" style="font-size:12px"></span>
+          </div>`;
+        document.getElementById('ca-email-save')?.addEventListener('click', async () => {
+          const msgEl = document.getElementById('ca-email-msg');
+          try {
+            if (msgEl) { msgEl.style.color = '#a1a1aa'; msgEl.textContent = 'Saving…'; }
+            await window.NDOBAC_AUTH.saveCaSettingsAdmin({
+              emailSubject: document.getElementById('ca-s-subj').value.trim(),
+              fbGroupUrl: document.getElementById('ca-s-fb').value.trim(),
+              emailBodyTemplate: document.getElementById('ca-s-body').value.trim()
+            });
+            showToast('CA Selection Email settings saved');
+            if (msgEl) { msgEl.style.color = '#86efac'; msgEl.textContent = 'Saved!'; }
+          } catch (err) {
+            if (msgEl) { msgEl.style.color = '#fca5a5'; msgEl.textContent = err instanceof Error ? err.message : 'Save failed'; }
+          }
+        });
+      } catch (err) {
+        emailRoot.textContent = err instanceof Error ? err.message : 'Failed to load email settings.';
+      }
+    };
+
+    const loadCaFormEditor = async () => {
+      const formRoot = document.getElementById('ca-form-root');
+      if (!formRoot) return;
+      formRoot.innerHTML = '<p style="margin:0;color:#a1a1aa">Loading CA Form Editor…</p>';
+      try {
+        const s = await window.NDOBAC_AUTH.getCaSettingsAdmin();
+        const f = s.formFieldsConfig || {};
         const fieldKeys = [
-          ['fullName', 'Full Name (Always Required)'],
-          ['institutionName', 'Institution Name (Always Required)'],
-          ['className', 'Class Field (Always Required)'],
-          ['rollNo', 'Roll No Field'],
-          ['phone', 'Phone Number Field'],
-          ['photo', 'Applicant Photo Field (Always Required)']
+          { key: 'timestampInfo', title: 'Timestamp Field', lockEnabled: true, lockReq: true, note: 'Always auto-recorded upon submission' },
+          { key: 'email', title: 'Email Address Field', lockEnabled: true, lockReq: true, note: 'Verified Google Account (auto-filled)' },
+          { key: 'fullName', title: 'Name Field', lockEnabled: true, lockReq: true, note: 'Core identity field' },
+          { key: 'institutionName', title: 'Institution Field', lockEnabled: true, lockReq: true, note: 'Required for CA code' },
+          { key: 'branch', title: 'Branch Field' },
+          { key: 'educationalLevel', title: 'Educational Level Field' },
+          { key: 'phone', title: 'Phone Number Field' },
+          { key: 'whatsappNumber', title: 'Whatsapp Number Field' },
+          { key: 'facebookUrl', title: 'Facebook Profile URL Field' },
+          { key: 'instagramUrl', title: 'Instagram Profile URL Field' },
+          { key: 'socialFollowers', title: 'Social Followers Field' },
+          { key: 'estimatedParticipants', title: 'Estimated Participants Field' },
+          { key: 'previousExperience', title: 'Previous CA Experience Field' },
+          { key: 'caAchievement', title: 'CA Achievement Field' },
+          { key: 'institutionalClubs', title: 'Institutional Clubs Field' },
+          { key: 'extraCurricularActivities', title: 'Extra-Curricular Activities Field' },
+          { key: 'photo', title: 'Applicant Picture Upload Field', lockEnabled: true, lockReq: true, isPhoto: true, note: 'High-res Drive upload (required)' },
+          { key: 'obacMemberRef', title: 'OBAC Member Reference Field (Admin Only)' },
+          { key: 'acknowledgement', title: 'Acknowledgement Checkbox Field', lockEnabled: true, lockReq: true, isAck: true, note: 'Declaration agreement checkbox' },
+          { key: 'rollNo', title: 'Optional Legacy Roll No Field' }
         ];
         let customQuestions = Array.isArray(s.customQuestions)
           ? s.customQuestions.map(q => ({
@@ -10204,47 +10705,50 @@
             }))
           : [];
 
-        cfgRoot.innerHTML = `
+        formRoot.innerHTML = `
+          <div style="font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#fde68a;margin-bottom:10px">CA Application Form Copy, Texts &amp; Buttons</div>
           <div class="cms-grid">
-            <div class="cms-field full"><label>Selection Email Subject</label><input type="text" id="ca-s-subj" value="${esc(s.emailSubject)}"></div>
-            <div class="cms-field full"><label>Official CA Facebook Group URL (https://)</label><input type="url" id="ca-s-fb" value="${esc(s.fbGroupUrl)}"></div>
-            <div class="cms-field full">
-              <label>Photo Upload Red Warning Banner Text</label>
-              <textarea id="ca-s-photo-warn" rows="2">${esc(s.photoWarningText || '')}</textarea>
-            </div>
-            <div class="cms-field full">
-              <label>Selection Email Body Template (placeholders: <code>{{name}}</code>, <code>{{ca_code}}</code>, <code>{{institution}}</code>, <code>{{fb_group_url}}</code>)</label>
-              <textarea id="ca-s-body" rows="6" style="font-family:ui-monospace,monospace;font-size:12px">${esc(s.emailBodyTemplate)}</textarea>
-            </div>
+            <div class="cms-field"><label>Form Heading Title</label><input type="text" id="ca-f-title" value="${esc(s.formTitle || '')}"></div>
+            <div class="cms-field"><label>Submit Button Label</label><input type="text" id="ca-f-subbtn" value="${esc(s.submitButtonText || '')}"></div>
+            <div class="cms-field full"><label>Form Intro Subtitle</label><textarea id="ca-f-subtitle" rows="2">${esc(s.formSubtitle || '')}</textarea></div>
+            <div class="cms-field full"><label>Photo Requirement Warning Banner Text</label><textarea id="ca-s-photo-warn" rows="2">${esc(s.photoWarningText || '')}</textarea></div>
+            <div class="cms-field full"><label>Photo Face Confirmation Checkbox Text</label><input type="text" id="ca-f-photo-conf" value="${esc(s.photoConfirmText || '')}"></div>
+            <div class="cms-field full"><label>Acknowledgement Declaration Text</label><textarea id="ca-f-ack-txt" rows="2">${esc(s.acknowledgementText || '')}</textarea></div>
           </div>
-          <div style="margin:12px 0 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#f4c76a;font-weight:700">Editable CA Form Fields</div>
+
+          <div style="margin:16px 0 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#f4c76a;font-weight:700">Editable CA Form Fields (Labels, Placeholders, Visibility &amp; Required)</div>
           <div class="cms-grid">
-            ${fieldKeys.map(([k, title]) => {
-              const fc = f[k] || { label: title, placeholder: '', required: false, enabled: true };
-              const lockReq = k === 'fullName' || k === 'institutionName' || k === 'className' || k === 'photo';
+            ${fieldKeys.map(meta => {
+              const fc = f[meta.key] || { label: meta.title, placeholder: '', required: false, enabled: true };
               return `
                 <div class="cms-item-box" style="margin:0;padding:10px">
-                  <div style="font-size:11.5px;font-weight:700;color:#fff;margin-bottom:6px">${esc(title)}</div>
-                  <div class="cms-field"><label>Label</label><input type="text" id="ca-f-lbl-${k}" value="${esc(fc.label || '')}"></div>
-                  ${k !== 'photo' ? `<div class="cms-field" style="margin-top:6px"><label>Placeholder</label><input type="text" id="ca-f-ph-${k}" value="${esc(fc.placeholder || '')}"></div>` : ''}
-                  ${!lockReq ? `
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
+                    <span style="font-size:11.5px;font-weight:700;color:#fff">${esc(meta.title)}</span>
+                    ${meta.note ? `<span style="font-size:10px;color:#a1a1aa">${esc(meta.note)}</span>` : ''}
+                  </div>
+                  <div class="cms-field"><label>Field Label</label><input type="text" id="ca-f-lbl-${meta.key}" value="${esc(fc.label || '')}"></div>
+                  ${!meta.isPhoto && !meta.isAck
+                    ? `<div class="cms-field" style="margin-top:6px"><label>${meta.key === 'timestampInfo' ? 'Display Value Text' : 'Placeholder / Guidance'}</label><input type="text" id="ca-f-ph-${meta.key}" value="${esc(fc.placeholder || '')}"></div>`
+                    : ''}
+                  ${!meta.lockEnabled || !meta.lockReq ? `
                     <div style="display:flex;gap:12px;margin-top:6px;font-size:11.5px;color:#e5e7eb">
-                      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="ca-f-en-${k}" ${fc.enabled !== false ? 'checked' : ''}> Enabled</label>
-                      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="ca-f-req-${k}" ${fc.required ? 'checked' : ''}> Required</label>
+                      ${!meta.lockEnabled ? `<label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="ca-f-en-${meta.key}" ${fc.enabled !== false ? 'checked' : ''}> Enabled</label>` : ''}
+                      ${!meta.lockReq ? `<label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="ca-f-req-${meta.key}" ${fc.required ? 'checked' : ''}> Required</label>` : ''}
                     </div>` : ''}
                 </div>`;
             }).join('')}
           </div>
+
           <div style="margin:16px 0 8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
             <div>
               <div style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#f4c76a;font-weight:700">Custom Questions / Extra Input Fields</div>
-              <div style="font-size:11.5px;color:#9a9aa2;margin-top:2px">Add questions or input prompts. Applicants can write unlimited long answers, and every answer is delivered straight to the Admin dashboard below.</div>
+              <div style="font-size:11.5px;color:#9a9aa2;margin-top:2px">Add extra questions or input prompts. Applicants can write unlimited long answers, and responses appear directly in the Admin review table.</div>
             </div>
             <button type="button" class="cms-btn primary" id="ca-q-add">+ Add Question / Input</button>
           </div>
           <div id="ca-q-list" style="display:grid;gap:10px"></div>
           <div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap">
-            <button type="button" class="cms-btn primary" id="ca-s-save">Save CA Settings</button>
+            <button type="button" class="cms-btn primary" id="ca-s-save">Save CA Form Settings</button>
             <span id="ca-s-msg" style="font-size:12px"></span>
           </div>`;
 
@@ -10366,26 +10870,36 @@
             qListEl?.querySelector(`[data-caq-idx="${emptyIdx}"] [data-caq-lbl]`)?.focus();
             return;
           }
-          const readField = (k, lockReq) => ({
-            label: document.getElementById(`ca-f-lbl-${k}`)?.value.trim() || f[k].label,
-            placeholder: document.getElementById(`ca-f-ph-${k}`)?.value.trim() ?? (f[k].placeholder || ''),
-            required: lockReq ? true : Boolean(document.getElementById(`ca-f-req-${k}`)?.checked),
-            enabled: lockReq ? true : Boolean(document.getElementById(`ca-f-en-${k}`)?.checked)
-          });
+          const readField = meta => {
+            const cur = f[meta.key] || {};
+            const phEl = document.getElementById(`ca-f-ph-${meta.key}`);
+            const reqEl = document.getElementById(`ca-f-req-${meta.key}`);
+            const enEl = document.getElementById(`ca-f-en-${meta.key}`);
+            return {
+              label: document.getElementById(`ca-f-lbl-${meta.key}`)?.value.trim() || cur.label || meta.title,
+              placeholder: phEl ? phEl.value.trim() : (cur.placeholder || ''),
+              required: meta.lockReq ? true : Boolean(reqEl ? reqEl.checked : cur.required),
+              enabled: meta.lockEnabled ? true : Boolean(enEl ? enEl.checked : (cur.enabled !== false))
+            };
+          };
+          const fieldsPayload = {};
+          for (const meta of fieldKeys) {
+            fieldsPayload[meta.key] = readField(meta);
+          }
+          fieldsPayload.className = fieldsPayload.educationalLevel;
+          if (fieldsPayload.acknowledgement) {
+            fieldsPayload.acknowledgement.placeholder = document.getElementById('ca-f-ack-txt')?.value.trim() || s.acknowledgementText || '';
+          }
           try {
+            if (msgEl) { msgEl.style.color = '#a1a1aa'; msgEl.textContent = 'Saving…'; }
             const savedRes = await window.NDOBAC_AUTH.saveCaSettingsAdmin({
-              emailSubject: document.getElementById('ca-s-subj').value.trim(),
-              fbGroupUrl: document.getElementById('ca-s-fb').value.trim(),
+              formTitle: document.getElementById('ca-f-title').value.trim(),
+              formSubtitle: document.getElementById('ca-f-subtitle').value.trim(),
+              submitButtonText: document.getElementById('ca-f-subbtn').value.trim(),
               photoWarningText: document.getElementById('ca-s-photo-warn').value.trim(),
-              emailBodyTemplate: document.getElementById('ca-s-body').value.trim(),
-              formFieldsConfig: {
-                fullName: readField('fullName', true),
-                institutionName: readField('institutionName', true),
-                className: readField('className', true),
-                rollNo: readField('rollNo', false),
-                phone: readField('phone', false),
-                photo: readField('photo', true)
-              },
+              photoConfirmText: document.getElementById('ca-f-photo-conf').value.trim(),
+              acknowledgementText: document.getElementById('ca-f-ack-txt').value.trim(),
+              formFieldsConfig: fieldsPayload,
               customQuestions: customQuestions.map(q => ({
                 id: q.id,
                 label: String(q.label || '').trim(),
@@ -10399,22 +10913,28 @@
               customQuestions = savedRes.customQuestions.map(q => ({ ...q }));
               renderCustomQuestionsEditor();
             }
-            showToast('CA settings saved');
+            showToast('CA Form settings saved');
             if (msgEl) { msgEl.style.color = '#86efac'; msgEl.textContent = 'Saved!'; }
           } catch (err) {
             if (msgEl) { msgEl.style.color = '#fca5a5'; msgEl.textContent = err instanceof Error ? err.message : 'Save failed'; }
           }
         });
       } catch (err) {
-        cfgRoot.textContent = err instanceof Error ? err.message : 'Failed to load CA settings.';
+        formRoot.textContent = err instanceof Error ? err.message : 'Failed to load CA Form settings.';
       }
     };
 
-    document.getElementById('ca-cfg-toggle')?.addEventListener('click', () => {
-      const wrap = document.getElementById('ca-cfg-wrap');
+    document.getElementById('ca-form-toggle')?.addEventListener('click', () => {
+      const wrap = document.getElementById('ca-form-wrap');
       if (!wrap) return;
       wrap.hidden = !wrap.hidden;
-      if (!wrap.hidden) void loadCaSettingsEditor();
+      if (!wrap.hidden) void loadCaFormEditor();
+    });
+    document.getElementById('ca-email-toggle')?.addEventListener('click', () => {
+      const wrap = document.getElementById('ca-email-wrap');
+      if (!wrap) return;
+      wrap.hidden = !wrap.hidden;
+      if (!wrap.hidden) void loadCaEmailEditor();
     });
 
     const loadReferralSettingsEditor = async () => {
@@ -10581,34 +11101,52 @@
 
         const buildStandardAnswerRows = item => {
           const sentTs = item.caSelectionEmailSentAt || item.emailSentAt;
+          const eduVal = item.educationalLevel || item.className || '—';
+          const lbl = (k, def) => (liveFieldsCfg[k] && liveFieldsCfg[k].label) || def;
           return [
-            { label: liveFieldsCfg.fullName?.label || 'Full Name', value: item.fullName || '—' },
-            { label: 'Verified Google Email', value: item.ownerEmail || '—' },
-            { label: liveFieldsCfg.institutionName?.label || 'Institution Name', value: item.institutionName || '—' },
-            { label: liveFieldsCfg.className?.label || 'Class', value: item.className || '—' },
-            { label: liveFieldsCfg.rollNo?.label || 'Roll No', value: item.rollNo || '—' },
-            { label: liveFieldsCfg.phone?.label || 'Phone Number', value: item.phone || '—' },
+            { label: lbl('timestampInfo', 'Timestamp'), value: new Date(item.createdAt).toLocaleString() },
+            { label: lbl('email', 'Email address'), value: item.ownerEmail || '—' },
+            { label: lbl('fullName', 'Name'), value: item.fullName || '—' },
+            { label: lbl('institutionName', 'Your Institution'), value: item.institutionName || '—' },
+            { label: lbl('branch', 'Branch (If any)'), value: item.branch || '—' },
+            { label: lbl('educationalLevel', 'Educational Level'), value: eduVal },
+            { label: lbl('phone', 'Phone Number'), value: item.phone || '—' },
+            { label: lbl('whatsappNumber', 'Whatsapp Number'), value: item.whatsappNumber || '—' },
+            { label: lbl('facebookUrl', 'Facebook Profile URL'), value: item.facebookUrl || '—' },
+            { label: lbl('instagramUrl', 'Instagram Profile URL'), value: item.instagramUrl || '—' },
+            { label: lbl('socialFollowers', 'Social Followers'), value: item.socialFollowers || '—' },
+            { label: lbl('previousExperience', 'Previous CA Experience'), value: item.previousExperience || '—' },
+            { label: lbl('caAchievement', 'CA Achievement'), value: item.caAchievement || '—' },
+            { label: lbl('estimatedParticipants', 'Estimated Participants'), value: item.estimatedParticipants || '—' },
+            { label: lbl('institutionalClubs', 'Institutional Clubs'), value: item.institutionalClubs || '—' },
+            { label: lbl('extraCurricularActivities', 'Extra-Curricular Activities'), value: item.extraCurricularActivities || '—' },
+            { label: lbl('photo', 'Picture File / Drive Link'), value: [item.photoFileName, item.photoUrl || item.photoDirectUrl].filter(Boolean).join(' · ') || (item.hasPhoto ? 'Uploaded photo' : '—') },
+            { label: lbl('obacMemberRef', 'OBAC Member Reference (Admin Only)'), value: item.obacMemberRef || '—' },
+            { label: lbl('acknowledgement', 'Acknowledgement'), value: item.acknowledged ? `Acknowledged${item.acknowledgedAt ? ' (' + new Date(item.acknowledgedAt).toLocaleString() + ')' : ''}` : 'No' },
             { label: 'Status', value: item.status },
             { label: 'Permanent CA Code', value: item.caCode || 'Not issued yet (pending selection)' },
+            { label: 'Referrals & Points (Admin Only)', value: `${Number(item.referralCount) || 0} referrals · ${Number(item.totalPoints) || 0} pts` },
             { label: 'Selection Email Status', value: sentTs ? 'Sent on ' + new Date(sentTs).toLocaleString() : 'Not sent yet' },
-            { label: 'Submitted At', value: new Date(item.createdAt).toLocaleString() },
           ];
         };
 
+        const safeUrl = raw => (/^https:\/\//i.test(String(raw || '').trim()) ? String(raw).trim() : '');
+
         caRoot.innerHTML = `
           <table class="rbac-audit-table">
-            <thead><tr><th>Photo</th><th>Applicant</th><th>Institution &amp; Class</th><th>Application &amp; Answers</th><th>CA Code / Email</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Timestamp</th><th>Photo</th><th>Applicant &amp; Contact</th><th>Institution &amp; Level</th><th>Outreach &amp; 19 Fields</th><th>CA Code / Ack</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               ${list.map(c => {
                 const ansList = c.customAnswers && typeof c.customAnswers === 'object'
                   ? Object.values(c.customAnswers).filter(x => x && x.answer)
                   : [];
-                const firstSnippet = ansList.length
-                  ? (ansList[0].answer.length > 56 ? ansList[0].answer.slice(0, 56) + '…' : ansList[0].answer)
-                  : '';
                 const sentTs = c.caSelectionEmailSentAt || c.emailSentAt;
+                const fbHref = safeUrl(c.facebookUrl);
+                const igHref = safeUrl(c.instagramUrl);
+                const eduLevel = c.educationalLevel || c.className || '—';
                 return `
                 <tr>
+                  <td style="white-space:nowrap;font-size:10.5px;color:#cbd5e1">${esc(new Date(c.createdAt).toLocaleString())}</td>
                   <td>
                     <div id="ca-adm-thumb-${c.id}" style="width:44px;height:44px;border-radius:8px;overflow:hidden;border:1px solid rgba(255,255,255,.15);background:rgba(0,0,0,.35);display:grid;place-items:center;font-size:9px;color:#9a9aa2">
                       ${c.hasPhoto ? '…' : 'None'}
@@ -10632,22 +11170,33 @@
                       ${c.status === 'selected'
                         ? `<span style="font-size:10.5px;font-family:ui-monospace,monospace;font-weight:700;padding:1px 6px;border-radius:5px;background:rgba(244,199,106,.14);border:1px solid rgba(244,199,106,.35);color:#fde68a">Refs: ${Number(c.referralCount) || 0} · ${Number(c.totalPoints) || 0} pts</span>`
                         : ''}
+                      ${c.obacMemberRef ? `<span style="font-size:10px;padding:1px 6px;border-radius:5px;background:rgba(96,165,250,.14);border:1px solid rgba(96,165,250,.35);color:#bfdbfe" title="OBAC Member Reference (Admin Only)">OBAC: ${esc(c.obacMemberRef)}</span>` : ''}
                     </div>
                     <div style="font-size:10.5px;color:#9a9aa2">${esc(c.ownerEmail)}</div>
-                    ${c.phone ? `<div style="font-size:10.5px;color:#cbd5e1;font-family:ui-monospace,monospace">${esc(c.phone)}</div>` : ''}
+                    ${c.phone ? `<div style="font-size:10.5px;color:#cbd5e1;font-family:ui-monospace,monospace">Ph: ${esc(c.phone)}</div>` : ''}
+                    ${c.whatsappNumber ? `<div style="font-size:10.5px;color:#86efac;font-family:ui-monospace,monospace">WA: ${esc(c.whatsappNumber)}</div>` : ''}
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px;font-size:10px">
+                      ${fbHref ? `<a href="${esc(fbHref)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;text-decoration:underline">Facebook</a>` : ''}
+                      ${igHref ? `<a href="${esc(igHref)}" target="_blank" rel="noopener noreferrer" style="color:#f9a8d4;text-decoration:underline">Instagram</a>` : (c.instagramUrl ? `<span style="color:#f9a8d4">${esc(c.instagramUrl)}</span>` : '')}
+                    </div>
                   </td>
                   <td>
                     <div>${esc(c.institutionName)}</div>
-                    <div style="font-size:10.5px;color:#cbd5e1">Class: ${esc(c.className || '—')}${c.rollNo ? ' · Roll: ' + esc(c.rollNo) : ''}</div>
+                    ${c.branch ? `<div style="font-size:10.5px;color:#a1a1aa">Branch: ${esc(c.branch)}</div>` : ''}
+                    <div style="font-size:10.5px;color:#cbd5e1">Level: ${esc(eduLevel)}</div>
                   </td>
-                  <td style="max-width:220px">
-                    ${firstSnippet ? `<div style="font-size:11px;color:#cbd5e1;line-height:1.4;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis">${esc(firstSnippet)}</div>` : ''}
-                    <button type="button" class="cms-btn" style="padding:3px 8px;font-size:11px;border-color:rgba(244,199,106,.45);color:#fde68a" data-ca-ans="${c.id}">View Answers${ansList.length ? ` (${ansList.length})` : ''}</button>
+                  <td style="max-width:230px">
+                    ${c.socialFollowers ? `<div style="font-size:10.5px;color:#cbd5e1">Followers: ${esc(c.socialFollowers)}</div>` : ''}
+                    ${c.estimatedParticipants ? `<div style="font-size:10.5px;color:#fde68a;margin-bottom:4px">Est. Participants: ${esc(c.estimatedParticipants)}</div>` : ''}
+                    <button type="button" class="cms-btn" style="padding:3px 8px;font-size:11px;border-color:rgba(244,199,106,.45);color:#fde68a" data-ca-ans="${c.id}">View All 19 Fields${ansList.length ? ` + ${ansList.length}` : ''}</button>
                   </td>
                   <td>
                     ${c.caCode
                       ? `<div style="font-family:ui-monospace,monospace;color:#f4c76a;font-weight:700">${esc(c.caCode)}</div>`
                       : `<span style="font-size:11px;color:#9a9aa2">Not issued yet</span>`}
+                    <div style="font-size:10px;color:${c.acknowledged ? '#86efac' : '#fca5a5'};margin-top:2px">
+                      ${c.acknowledged ? `Acknowledged${c.acknowledgedAt ? ' · ' + esc(new Date(c.acknowledgedAt).toLocaleDateString()) : ''}` : 'Unacknowledged'}
+                    </div>
                     <div style="font-size:10px;color:${sentTs ? '#86efac' : '#9a9aa2'};margin-top:2px">
                       ${sentTs ? 'Email sent: ' + esc(new Date(sentTs).toLocaleString()) : (c.status === 'selected' ? 'Email not sent yet' : 'No auto-email on submit')}
                     </div>
@@ -10677,45 +11226,45 @@
             <div class="cms-card" style="margin-bottom:12px;border-color:rgba(244,199,106,.45)">
               <div class="cms-card-head">
                 <div>
-                  <h4>Full Application &amp; Answers — ${esc(item.fullName)}</h4>
+                  <h4>Full CA Application (19 Fields) — ${esc(item.fullName)}</h4>
                   <div style="font-size:11.5px;color:#a1a1aa">${esc(item.institutionName)} · ${esc(item.ownerEmail)}</div>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
-                  <button type="button" class="cms-btn" id="ca-ans-copy">Copy All Answers</button>
+                  <button type="button" class="cms-btn" id="ca-ans-copy">Copy All Details</button>
                   <button type="button" class="cms-btn" id="ca-ans-close">Close</button>
                 </div>
               </div>
-              <div style="display:grid;gap:12px;max-height:520px;overflow-y:auto;padding-right:4px">
+              <div style="display:grid;gap:12px;max-height:540px;overflow-y:auto;padding-right:4px">
                 <div style="padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.1)">
-                  <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#fde68a;margin-bottom:8px">Standard Applicant Details</div>
-                  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px 14px">
+                  <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#fde68a;margin-bottom:8px">All 19 CA Fields &amp; Admin Status</div>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 14px">
                     ${standardRows.map(sr => `
                       <div>
                         <div style="font-size:10.5px;color:#9a9aa2">${esc(sr.label)}</div>
-                        <div style="font-size:12.5px;color:#f4f4f5;font-weight:600;word-break:break-word">${esc(sr.value)}</div>
+                        <div style="font-size:12.5px;color:#f4f4f5;font-weight:600;word-break:break-word;white-space:pre-wrap">${esc(sr.value)}</div>
                       </div>`).join('')}
                   </div>
                 </div>
                 ${customRows.length ? customRows.map((entry, i) => `
                   <div style="padding:10px 12px;border-radius:8px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.1)">
                     <div style="font-size:11.5px;font-weight:700;color:#f4c76a;margin-bottom:5px">
-                      Q${i + 1}: ${esc(entry.label)}
+                      Extra Q${i + 1}: ${esc(entry.label)}
                       ${entry.archived ? `<span style="margin-left:6px;font-size:10px;color:#a1a1aa;font-weight:500">(archived question)</span>` : ''}
                     </div>
                     ${entry.answer
                       ? `<div style="font-size:13px;color:#f4f4f5;line-height:1.6;white-space:pre-wrap;word-break:break-word">${esc(entry.answer)}</div>`
                       : `<div style="font-size:12px;color:#71717a;font-style:italic">No response provided</div>`}
-                  </div>`).join('') : '<p style="margin:0;color:#9a9aa2;font-size:12px">No custom questions configured or answered yet.</p>'}
+                  </div>`).join('') : ''}
               </div>
             </div>`;
           document.getElementById('ca-ans-close')?.addEventListener('click', () => { ansBox.innerHTML = ''; });
           document.getElementById('ca-ans-copy')?.addEventListener('click', async () => {
             const stdPlain = standardRows.map(sr => `${sr.label}: ${sr.value}`).join('\n');
-            const custPlain = customRows.map((e, i) => `Q${i + 1}: ${e.label}\n${e.answer || '(No response)'}`).join('\n\n');
+            const custPlain = customRows.map((e, i) => `Extra Q${i + 1}: ${e.label}\n${e.answer || '(No response)'}`).join('\n\n');
             const plain = custPlain ? `${stdPlain}\n\n${custPlain}` : stdPlain;
             try {
               await navigator.clipboard.writeText(plain);
-              showToast('Applicant details & answers copied');
+              showToast('Applicant 19 fields copied');
             } catch {
               showToast('Could not copy automatically');
             }
@@ -10745,7 +11294,7 @@
                       <img src="${esc(drivePreview)}" alt="${esc(c.fullName)}" referrerpolicy="no-referrer" style="width:120px;height:120px;object-fit:cover;border-radius:10px;border:1px solid rgba(244,199,106,.45)">
                       <div>
                         <strong style="color:#fff">${esc(c.fullName)}</strong>
-                        <div style="font-size:12px;color:#cbd5e1">${esc(c.institutionName)} · Class ${esc(c.className || '—')}</div>
+                        <div style="font-size:12px;color:#cbd5e1">${esc(c.institutionName)} · ${esc(c.educationalLevel || c.className || '—')}</div>
                         ${c.photoFileName ? `<div style="font-size:11px;color:#e4e4e7;margin-top:3px">${esc(c.photoFileName)}</div>` : ''}
                         <div style="display:flex;gap:10px;margin-top:5px;font-size:11.5px">
                           <a href="${esc(safeOpen)}" target="_blank" rel="noopener noreferrer" style="color:#86efac;text-decoration:underline">Open Original in Drive &rarr;</a>
@@ -10781,7 +11330,7 @@
                     <img src="${url}" alt="${esc(c.fullName)}" style="width:120px;height:120px;object-fit:cover;border-radius:10px;border:1px solid rgba(244,199,106,.45)">
                     <div>
                       <strong style="color:#fff">${esc(c.fullName)}</strong>
-                      <div style="font-size:12px;color:#cbd5e1">${esc(c.institutionName)} · Class ${esc(c.className || '—')}</div>
+                      <div style="font-size:12px;color:#cbd5e1">${esc(c.institutionName)} · ${esc(c.educationalLevel || c.className || '—')}</div>
                     </div>
                   </div>
                   <button type="button" class="cms-btn" id="ca-adm-photo-close">Close Preview</button>
@@ -10799,11 +11348,21 @@
             <div class="cms-card" style="margin-bottom:12px;border-color:rgba(244,199,106,.4)">
               <div class="cms-card-head"><h4>Edit CA Application: ${esc(item.fullName)}</h4></div>
               <div class="cms-grid">
-                <div class="cms-field"><label>Full Name</label><input type="text" id="ca-ed-name" value="${esc(item.fullName)}"></div>
-                <div class="cms-field"><label>Institution Name</label><input type="text" id="ca-ed-inst" value="${esc(item.institutionName)}"></div>
-                <div class="cms-field"><label>Class</label><input type="text" id="ca-ed-cls" value="${esc(item.className || '')}"></div>
-                <div class="cms-field"><label>Roll No</label><input type="text" id="ca-ed-roll" value="${esc(item.rollNo || '')}"></div>
-                <div class="cms-field"><label>Phone</label><input type="text" id="ca-ed-ph" value="${esc(item.phone || '')}"></div>
+                <div class="cms-field"><label>Name</label><input type="text" id="ca-ed-name" value="${esc(item.fullName)}"></div>
+                <div class="cms-field"><label>Your Institution</label><input type="text" id="ca-ed-inst" value="${esc(item.institutionName)}"></div>
+                <div class="cms-field"><label>Branch (If any)</label><input type="text" id="ca-ed-br" value="${esc(item.branch || '')}"></div>
+                <div class="cms-field"><label>Educational Level</label><input type="text" id="ca-ed-cls" value="${esc(item.educationalLevel || item.className || '')}"></div>
+                <div class="cms-field"><label>Phone Number</label><input type="text" id="ca-ed-ph" value="${esc(item.phone || '')}"></div>
+                <div class="cms-field"><label>Whatsapp Number</label><input type="text" id="ca-ed-wa" value="${esc(item.whatsappNumber || '')}"></div>
+                <div class="cms-field"><label>Facebook Profile URL</label><input type="url" id="ca-ed-fb" value="${esc(item.facebookUrl || '')}"></div>
+                <div class="cms-field"><label>Instagram Profile URL</label><input type="text" id="ca-ed-ig" value="${esc(item.instagramUrl || '')}"></div>
+                <div class="cms-field"><label>Social Followers</label><input type="text" id="ca-ed-fol" value="${esc(item.socialFollowers || '')}"></div>
+                <div class="cms-field"><label>Estimated Participants</label><input type="text" id="ca-ed-part" value="${esc(item.estimatedParticipants || '')}"></div>
+                <div class="cms-field"><label>OBAC Member Reference</label><input type="text" id="ca-ed-obac" value="${esc(item.obacMemberRef || '')}"></div>
+                <div class="cms-field full"><label>Previous CA Experience</label><textarea id="ca-ed-exp" rows="2">${esc(item.previousExperience || '')}</textarea></div>
+                <div class="cms-field full"><label>CA Achievement</label><textarea id="ca-ed-ach" rows="2">${esc(item.caAchievement || '')}</textarea></div>
+                <div class="cms-field full"><label>Institutional Clubs</label><textarea id="ca-ed-clubs" rows="2">${esc(item.institutionalClubs || '')}</textarea></div>
+                <div class="cms-field full"><label>Extra-Curricular Activities</label><textarea id="ca-ed-eca" rows="2">${esc(item.extraCurricularActivities || '')}</textarea></div>
               </div>
               <div style="display:flex;gap:8px;margin-top:10px">
                 <button type="button" class="cms-btn primary" id="ca-ed-save">Save Changes</button>
@@ -10816,9 +11375,20 @@
               await window.NDOBAC_AUTH.editCaAdmin(item.id, {
                 fullName: document.getElementById('ca-ed-name').value.trim(),
                 institutionName: document.getElementById('ca-ed-inst').value.trim(),
+                branch: document.getElementById('ca-ed-br').value.trim(),
+                educationalLevel: document.getElementById('ca-ed-cls').value.trim(),
                 className: document.getElementById('ca-ed-cls').value.trim(),
-                rollNo: document.getElementById('ca-ed-roll').value.trim(),
-                phone: document.getElementById('ca-ed-ph').value.trim()
+                phone: document.getElementById('ca-ed-ph').value.trim(),
+                whatsappNumber: document.getElementById('ca-ed-wa').value.trim(),
+                facebookUrl: document.getElementById('ca-ed-fb').value.trim(),
+                instagramUrl: document.getElementById('ca-ed-ig').value.trim(),
+                socialFollowers: document.getElementById('ca-ed-fol').value.trim(),
+                estimatedParticipants: document.getElementById('ca-ed-part').value.trim(),
+                obacMemberRef: document.getElementById('ca-ed-obac').value.trim(),
+                previousExperience: document.getElementById('ca-ed-exp').value.trim(),
+                caAchievement: document.getElementById('ca-ed-ach').value.trim(),
+                institutionalClubs: document.getElementById('ca-ed-clubs').value.trim(),
+                extraCurricularActivities: document.getElementById('ca-ed-eca').value.trim()
               });
               editBox.innerHTML = '';
               showToast('CA application updated');
@@ -10885,9 +11455,69 @@
         caRoot.textContent = err instanceof Error ? err.message : 'Failed to load CA applications.';
       }
     };
+    const renderSheetsStatus = st => {
+      const el = document.getElementById('ca-sheets-status');
+      if (!el || !st) return;
+      if (!st.configured) {
+        el.style.color = '#a1a1aa';
+        el.textContent = 'Google Sheets One-Way Backup: Not configured (optional — Excel .xlsx export is always ready).';
+      } else if (st.state === 'error') {
+        el.style.color = '#fca5a5';
+        el.textContent = `Google Sheets Backup Error: ${st.lastError || 'Sync failed'}`;
+      } else if (st.lastSyncAt) {
+        el.style.color = '#86efac';
+        el.textContent = `Google Sheets One-Way Backup: Synced ${st.lastRowCount} rows on ${new Date(st.lastSyncAt).toLocaleString()} (Sheet is locked view-only).`;
+      } else {
+        el.style.color = '#bfdbfe';
+        el.textContent = 'Google Sheets One-Way Backup: Configured & ready. Click "Sync Sheets Backup" to push live PostgreSQL snapshot.';
+      }
+    };
+
+    const loadSheetsBackupStatus = async () => {
+      try {
+        const st = await window.NDOBAC_AUTH.getCaSheetsBackupStatusAdmin();
+        renderSheetsStatus(st);
+      } catch (_) {}
+    };
+
+    document.getElementById('ca-export-xlsx')?.addEventListener('click', async e => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      const origTxt = btn.textContent;
+      btn.textContent = 'Exporting .xlsx…';
+      try {
+        await window.NDOBAC_AUTH.exportCaExcelAdmin();
+        showToast('Read-only Excel (.xlsx) backup downloaded!');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Excel export failed');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origTxt;
+      }
+    });
+
+    document.getElementById('ca-sync-sheets')?.addEventListener('click', async e => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      const origTxt = btn.textContent;
+      btn.textContent = 'Syncing Sheets…';
+      try {
+        const st = await window.NDOBAC_AUTH.syncCaSheetsBackupAdmin();
+        renderSheetsStatus(st);
+        showToast(`Synced ${st.lastRowCount} CA rows to read-only Google Sheet!`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Sheets backup sync failed');
+        void loadSheetsBackupStatus();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origTxt;
+      }
+    });
+
     document.getElementById('ca-admin-refresh')?.addEventListener('click', () => {
       void loadCaAdmin();
       void loadClubMemberReferralsAdmin();
+      void loadSheetsBackupStatus();
     });
     document.getElementById('ca-recalc-pts')?.addEventListener('click', async e => {
       const btn = e.currentTarget;
@@ -10906,7 +11536,7 @@
       }
     });
 
-    await Promise.all([load(), loadCaAdmin(), loadClubMemberReferralsAdmin()]);
+    await Promise.all([loadCaAdmin(), loadClubMemberReferralsAdmin(), loadSheetsBackupStatus()]);
   }
 
   function bindField(el, getterSetter) {
@@ -12189,11 +12819,45 @@
   document.addEventListener('DOMContentLoaded', bindAuthUserListener, { once: true });
   window.addEventListener('load', bindAuthUserListener, { once: true });
 
-  // ---------- Boot ----------
-  renderAll();
-  if (location.hash) openPage(location.hash.slice(1));
+  // ---------- Boot (Non-blocking First Paint + Deferred Hydration) ----------
+  const initialHash = location.hash ? location.hash.slice(1) : '';
+  if (initialHash) openPage(initialHash);
+  else renderHome();
 
-  (async () => {
+  const applySectionDiff = (nextMap) => {
+    const dirtyViews = new Set();
+    for (const [k, nextVal] of Object.entries(nextMap)) {
+      if (!nextVal || typeof nextVal !== 'object') continue;
+      if (k === 'naf-9') {
+        if (JSON.stringify(STATE.naf9) !== JSON.stringify(nextVal)) {
+          STATE.naf9 = nextVal;
+          dirtyViews.add('naf-9');
+        }
+      } else if (k.startsWith('naf-')) {
+        if (!STATE.naf) STATE.naf = {};
+        if (JSON.stringify(STATE.naf[k]) !== JSON.stringify(nextVal)) {
+          STATE.naf[k] = nextVal;
+          dirtyViews.add(k);
+          dirtyViews.add('gallery');
+        }
+      } else if (['home', 'about', 'administration', 'partners', 'alumni', 'gallery'].includes(k)) {
+        if (JSON.stringify(STATE[k]) !== JSON.stringify(nextVal)) {
+          STATE[k] = nextVal;
+          dirtyViews.add(k);
+        }
+      }
+    }
+    if (dirtyViews.size) {
+      dirtyViews.forEach(v => renderedViews.delete(v));
+      if (dirtyViews.has('home')) renderHome();
+      if (currentView && currentView !== 'home' && dirtyViews.has(currentView)) {
+        renderViewByName(currentView);
+      }
+    }
+    return dirtyViews.size > 0;
+  };
+
+  const runBootHydration = async () => {
     try {
       await hydrateAllBlobs();
       const saved = await idbGet('kv', 'siteState');
@@ -12310,9 +12974,24 @@
           if (saved.gallery.filterCustomLabel === undefined) { saved.gallery.filterCustomLabel = 'Other Albums'; migrated = true; }
           if (saved.gallery.backLabel === undefined) { saved.gallery.backLabel = 'Back to All Albums'; migrated = true; }
         }
+        const savedMap = {
+          home: saved.home,
+          about: saved.about,
+          administration: saved.administration,
+          partners: saved.partners,
+          alumni: saved.alumni,
+          gallery: saved.gallery,
+          'naf-9': saved.naf9,
+          'naf-5': saved.naf['naf-5'],
+          'naf-6': saved.naf['naf-6'],
+          'naf-7': saved.naf['naf-7'],
+          'naf-8': saved.naf['naf-8']
+        };
+        applySectionDiff(savedMap);
         STATE = saved;
         if (migrated) await idbPut('kv', 'siteState', STATE);
       }
+
       let cloudSectionsLoaded = false;
       const syncCloudSections = async () => {
         if (cloudSectionsLoaded || !window.NDOBAC_AUTH) return;
@@ -12320,7 +12999,7 @@
         try {
           const cloudSections = await window.NDOBAC_AUTH.fetchSections();
           if (cloudSections && typeof cloudSections === 'object') {
-            let changed = false;
+            const normalized = {};
             for (const [k, val] of Object.entries(cloudSections)) {
               if (!val || typeof val !== 'object') continue;
               if (k === 'naf-9') {
@@ -12334,10 +13013,8 @@
                   }
                   val.segmentsRev = 2;
                 }
-                STATE.naf9 = val;
-                changed = true;
-              }
-              else if (k === 'alumni') {
+                normalized['naf-9'] = val;
+              } else if (k === 'alumni') {
                 if (val.kicker === 'OBAC Past Committees') val.kicker = 'NDOBAC Past Committees';
                 const def24 = DEFAULT_STATE.alumni.sessions.find(s => s.id === '2024-2025');
                 if (def24 && Array.isArray(val.sessions)) {
@@ -12354,22 +13031,17 @@
                     }
                   }
                 }
-                STATE.alumni = val;
-                changed = true;
+                normalized['alumni'] = val;
+              } else if (k.startsWith('naf-') || ['home', 'about', 'administration', 'partners', 'gallery'].includes(k)) {
+                normalized[k] = val;
               }
-              else if (k.startsWith('naf-')) { if (!STATE.naf) STATE.naf = {}; STATE.naf[k] = val; changed = true; }
-              else if (['home', 'about', 'administration', 'partners', 'gallery'].includes(k)) { STATE[k] = val; changed = true; }
             }
-            if (changed) {
+            if (applySectionDiff(normalized)) {
               await idbPut('kv', 'siteState', STATE);
-              renderAll();
-              openPage(location.hash.slice(1) || currentView);
             }
           }
         } catch (_) {}
       };
-      renderAll();
-      openPage(location.hash.slice(1) || currentView);
       if (window.NDOBAC_AUTH) {
         await syncCloudSections();
       } else {
@@ -12377,272 +13049,9 @@
         window.addEventListener('load', () => { void syncCloudSections(); }, { once: true });
       }
     } catch (_) {}
-  })();
-  // ---------- Multi-Operator Gate Scanner Modal (#scanner) ----------
-  let scannerStream = null;
-  let scannerScanTimer = null;
-  let scannerCountdownTimer = null;
+  };
 
-  function stopScannerHardware() {
-    if (scannerScanTimer) { clearInterval(scannerScanTimer); scannerScanTimer = null; }
-    if (scannerCountdownTimer) { clearInterval(scannerCountdownTimer); scannerCountdownTimer = null; }
-    if (scannerStream) {
-      try { scannerStream.getTracks().forEach(t => t.stop()); } catch (_) {}
-      scannerStream = null;
-    }
-  }
-
-  function closeOperatorScannerModal() {
-    stopScannerHardware();
-    document.getElementById('ndobac-scanner-modal')?.remove();
-    if (location.hash === '#scanner') {
-      history.replaceState(null, '', '#home');
-    }
-  }
-
-  async function openOperatorScannerModal() {
-    stopScannerHardware();
-    document.getElementById('ndobac-scanner-modal')?.remove();
-    const wrap = document.createElement('div');
-    wrap.id = 'ndobac-scanner-modal';
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:9990;background:rgba(4,4,6,.9);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto';
-    wrap.innerHTML = `
-      <div style="width:100%;max-width:520px;background:#0e0b0d;border:1px solid rgba(217,124,147,.26);border-radius:18px;box-shadow:0 28px 80px rgba(0,0,0,.7);overflow:hidden;color:#f4f4f5">
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid rgba(255,255,255,.08);background:linear-gradient(135deg,#2a0612,#0e0b0d)">
-          <div>
-            <div style="font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:#e7a5b6;font-weight:700">9th NAF Gate Access</div>
-            <div style="font-size:18px;font-weight:700;color:#fff">Operator QR Scanner</div>
-          </div>
-          <button type="button" id="scn-close" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#fff;border-radius:10px;padding:6px 12px;cursor:pointer;font-size:13px">Close</button>
-        </div>
-        <div id="scn-body" style="padding:20px"></div>
-      </div>`;
-    document.body.appendChild(wrap);
-    document.getElementById('scn-close')?.addEventListener('click', closeOperatorScannerModal);
-
-    const body = document.getElementById('scn-body');
-    const renderLogin = (errMsg) => {
-      stopScannerHardware();
-      body.innerHTML = `
-        <form id="scn-login-form" style="display:flex;flex-direction:column;gap:12px">
-          <p style="font-size:12.5px;color:#a1a1aa;margin:0">Sign in with your assigned <strong>SCAN-ID</strong> and <strong>PIN</strong>. Gate location &amp; Asia/Dhaka date are derived automatically by the server.</p>
-          <div>
-            <label style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#d4d4d8;margin-bottom:4px">Scanner ID</label>
-            <input id="scn-id" type="text" required placeholder="SCAN-XXXX-XXXX" autocomplete="username" style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#181316;color:#fff;font-family:ui-monospace,monospace;text-transform:uppercase">
-          </div>
-          <div>
-            <label style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#d4d4d8;margin-bottom:4px">Operator PIN</label>
-            <input id="scn-pin" type="password" inputmode="numeric" required placeholder="6-digit PIN" autocomplete="current-password" style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#181316;color:#fff;font-family:ui-monospace,monospace">
-          </div>
-          <div id="scn-login-err" style="font-size:12.5px;color:#fca5a5;min-height:18px">${esc(errMsg || '')}</div>
-          <button type="submit" id="scn-login-btn" class="cms-btn primary" style="padding:12px;font-size:14px">Sign In to Gate Desk</button>
-        </form>`;
-      document.getElementById('scn-login-form')?.addEventListener('submit', async e => {
-        e.preventDefault();
-        const sid = document.getElementById('scn-id').value.trim();
-        const pin = document.getElementById('scn-pin').value.trim();
-        const btn = document.getElementById('scn-login-btn');
-        const errEl = document.getElementById('scn-login-err');
-        btn.disabled = true;
-        btn.textContent = 'Signing in…';
-        errEl.textContent = '';
-        try {
-          const { status, body: res } = await window.NDOBAC_SCANNER.login(sid, pin);
-          if (status === 200 && res.ok) {
-            renderWorkspace(res.operator, null);
-          } else {
-            const rem = typeof res.attempts_remaining === 'number' ? ` (${res.attempts_remaining} attempts left)` : '';
-            const lock = res.locked_until ? ` Locked until ${new Date(res.locked_until).toLocaleTimeString()}.` : '';
-            errEl.textContent = `${res.error || 'Login failed.'}${rem}${lock}`;
-          }
-        } catch (err) {
-          errEl.textContent = err instanceof Error ? err.message : 'Connection error.';
-        } finally {
-          btn.disabled = false;
-          btn.textContent = 'Sign In to Gate Desk';
-        }
-      });
-    };
-
-    const renderWorkspace = (operator, serverDate) => {
-      stopScannerHardware();
-      body.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);margin-bottom:14px">
-          <div>
-            <div style="font-weight:700;color:#fff;font-size:14px">${esc(operator.operator_name)} <span style="font-family:ui-monospace,monospace;font-size:11.5px;color:#e7a5b6">(${esc(operator.scanner_id)})</span></div>
-            <div style="font-size:12px;color:#a1a1aa">Gate: <strong style="color:#fde68a">${esc(operator.gate_location)}</strong>${serverDate ? ` &bull; Dhaka Date: <strong>${esc(serverDate)}</strong>` : ''}</div>
-          </div>
-          <button type="button" class="cms-btn" id="scn-logout" style="padding:6px 10px;font-size:12px">Sign Out</button>
-        </div>
-
-        <div style="margin-bottom:12px">
-          <label style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#a1a1aa;margin-bottom:4px">Entry Scope</label>
-          <select id="scn-scope" style="width:100%;padding:9px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#181316;color:#fff">
-            <option value="single_festival_entry" selected>Single Festival Entry (1 scan total)</option>
-            <option value="daily_entry">Daily Entry (1 scan per Asia/Dhaka date)</option>
-          </select>
-        </div>
-
-        <div id="scn-cam-wrap" hidden style="margin-bottom:12px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,.14);background:#000">
-          <video id="scn-video" playsinline muted style="width:100%;max-height:220px;object-fit:cover;display:block"></video>
-        </div>
-
-        <div style="display:flex;gap:8px;margin-bottom:10px">
-          <input id="scn-qr-input" type="text" maxlength="512" placeholder="Paste or scan signed QR token (N9P2....)" style="flex:1;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#181316;color:#fff;font-family:ui-monospace,monospace;font-size:12px">
-          <button type="button" class="cms-btn primary" id="scn-verify-btn">Verify</button>
-        </div>
-        <div style="display:flex;gap:8px;margin-bottom:14px">
-          <button type="button" class="cms-btn" id="scn-cam-btn" style="flex:1">Start Camera Scanner</button>
-        </div>
-        <div id="scn-result"></div>`;
-
-      const resultBox = document.getElementById('scn-result');
-      const qrInput = document.getElementById('scn-qr-input');
-
-      document.getElementById('scn-logout')?.addEventListener('click', async () => {
-        await window.NDOBAC_SCANNER.logout();
-        renderLogin('');
-      });
-
-      const doVerify = async (rawPayload) => {
-        if (scannerCountdownTimer) { clearInterval(scannerCountdownTimer); scannerCountdownTimer = null; }
-        const scope = document.getElementById('scn-scope').value;
-        resultBox.innerHTML = '<div style="padding:12px;border-radius:12px;background:rgba(255,255,255,.05);font-size:13px;color:#d4d4d8">Verifying signed QR…</div>';
-        const { status, body: res } = await window.NDOBAC_SCANNER.verify(rawPayload, scope);
-        if (status === 401) { renderLogin(res.error || 'Session expired.'); return; }
-
-        if (status === 409 && res.code === 'ALREADY_ENTERED') {
-          resultBox.innerHTML = `
-            <div style="padding:14px;border-radius:12px;border:1px solid rgba(245,158,11,.5);background:rgba(120,53,15,.32)">
-              <div style="font-size:16px;font-weight:800;color:#fcd34d">ALREADY_ENTERED</div>
-              <div style="font-size:12.5px;color:#fef3c7;margin-top:4px">${esc(res.pass?.participant_name || '')} &bull; ${esc(res.pass?.ticket_id || '')}</div>
-              <div style="font-size:12px;color:#fde68a;margin-top:6px">Scanned at: <strong>${res.scanned_at ? esc(new Date(res.scanned_at).toLocaleString()) : 'unknown'}</strong></div>
-              <div style="font-size:12px;color:#fde68a">By operator: <strong>${esc(res.operator_name || 'unknown')}</strong>${res.gate_location ? ` (${esc(res.gate_location)})` : ''}</div>
-            </div>`;
-          return;
-        }
-
-        if (status !== 200 || !res.ok) {
-          resultBox.innerHTML = `
-            <div style="padding:14px;border-radius:12px;border:1px solid rgba(239,68,68,.5);background:rgba(127,29,29,.35)">
-              <div style="font-size:14px;font-weight:700;color:#fca5a5">${esc(res.code || 'REJECTED')}</div>
-              <div style="font-size:12.5px;color:#fecaca;margin-top:4px">${esc(res.error || 'QR verification failed.')}</div>
-            </div>`;
-          return;
-        }
-
-        const expMs = new Date(res.expires_at).getTime();
-        resultBox.innerHTML = `
-          <div style="padding:14px;border-radius:12px;border:1px solid rgba(134,239,172,.35);background:rgba(20,83,45,.28)">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-              <div style="font-size:12px;font-weight:700;color:#86efac;text-transform:uppercase;letter-spacing:.08em">Step 1 Verified — Ready</div>
-              <div id="scn-ttl" style="font-family:ui-monospace,monospace;font-size:12px;color:#fde68a">5:00</div>
-            </div>
-            <div style="font-size:16px;font-weight:700;color:#fff;margin-top:6px">${esc(res.pass?.participant_name || '')}</div>
-            <div style="font-size:12.5px;color:#d4d4d8">${esc(res.pass?.institution_name || '')} &bull; <span style="font-family:ui-monospace,monospace">${esc(res.pass?.ticket_id || '')}</span></div>
-            <div style="font-size:11.5px;color:#a7f3d0;margin-top:6px">Gate: ${esc(res.gate_location)} &bull; Date: ${esc(res.entry_date)} &bull; Scope: ${esc(res.entry_scope)}</div>
-            <button type="button" id="scn-confirm-btn" class="cms-btn primary" style="width:100%;margin-top:12px;padding:12px;font-size:14px;background:#15803d;border-color:#22c55e">Step 2: Confirm Check-In &rarr;</button>
-          </div>`;
-
-        const updateTtl = () => {
-          const leftSec = Math.max(0, Math.floor((expMs - Date.now()) / 1000));
-          const el = document.getElementById('scn-ttl');
-          if (!el) return;
-          el.textContent = `${Math.floor(leftSec / 60)}:${String(leftSec % 60).padStart(2, '0')}`;
-          if (leftSec === 0) {
-            clearInterval(scannerCountdownTimer);
-            scannerCountdownTimer = null;
-            const cb = document.getElementById('scn-confirm-btn');
-            if (cb) { cb.disabled = true; cb.textContent = 'Expired — Re-scan QR'; }
-          }
-        };
-        updateTtl();
-        scannerCountdownTimer = setInterval(updateTtl, 1000);
-
-        document.getElementById('scn-confirm-btn')?.addEventListener('click', async () => {
-          const btn = document.getElementById('scn-confirm-btn');
-          if (btn) { btn.disabled = true; btn.textContent = 'Checking in…'; }
-          if (scannerCountdownTimer) { clearInterval(scannerCountdownTimer); scannerCountdownTimer = null; }
-          const { status: cStatus, body: cRes } = await window.NDOBAC_SCANNER.confirm(res.verification_token);
-          if (cStatus === 401) { renderLogin(cRes.error || 'Session expired.'); return; }
-
-          if (cStatus === 200 && cRes.code === 'ENTRY_ALLOWED') {
-            qrInput.value = '';
-            resultBox.innerHTML = `
-              <div style="padding:16px;border-radius:12px;border:1px solid #22c55e;background:rgba(20,83,45,.45);text-align:center">
-                <div style="font-size:20px;font-weight:800;color:#86efac;letter-spacing:.04em">ENTRY_ALLOWED</div>
-                <div style="font-size:14px;font-weight:600;color:#fff;margin-top:6px">${esc(cRes.pass?.participant_name || '')}</div>
-                <div style="font-size:12px;color:#bbf7d0;margin-top:4px">${esc(cRes.gate_location)} &bull; ${esc(cRes.operator_name)} &bull; ${esc(new Date(cRes.scanned_at).toLocaleTimeString())}</div>
-              </div>`;
-          } else if (cStatus === 409 && cRes.code === 'ALREADY_ENTERED') {
-            resultBox.innerHTML = `
-              <div style="padding:14px;border-radius:12px;border:1px solid rgba(245,158,11,.5);background:rgba(120,53,15,.35)">
-                <div style="font-size:16px;font-weight:800;color:#fcd34d">ALREADY_ENTERED</div>
-                <div style="font-size:12px;color:#fde68a;margin-top:6px">Scanned at: <strong>${cRes.scanned_at ? esc(new Date(cRes.scanned_at).toLocaleString()) : 'unknown'}</strong></div>
-                <div style="font-size:12px;color:#fde68a">By operator: <strong>${esc(cRes.operator_name || 'unknown')}</strong></div>
-              </div>`;
-          } else {
-            resultBox.innerHTML = `
-              <div style="padding:14px;border-radius:12px;border:1px solid rgba(239,68,68,.5);background:rgba(127,29,29,.35)">
-                <div style="font-size:14px;font-weight:700;color:#fca5a5">${esc(cRes.code || 'ERROR')}</div>
-                <div style="font-size:12.5px;color:#fecaca;margin-top:4px">${esc(cRes.error || 'Could not confirm check-in.')}</div>
-              </div>`;
-          }
-        });
-      };
-
-      document.getElementById('scn-verify-btn')?.addEventListener('click', () => doVerify(qrInput.value.trim()));
-      qrInput?.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); doVerify(qrInput.value.trim()); }
-      });
-
-      document.getElementById('scn-cam-btn')?.addEventListener('click', async e => {
-        const btn = e.target;
-        const camWrap = document.getElementById('scn-cam-wrap');
-        const video = document.getElementById('scn-video');
-        if (scannerStream) {
-          stopScannerHardware();
-          camWrap.hidden = true;
-          btn.textContent = 'Start Camera Scanner';
-          return;
-        }
-        if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
-          resultBox.innerHTML = '<div style="font-size:12.5px;color:#fde68a">Camera QR detection is unavailable on this browser. Use a USB scanner or paste the signed QR string above.</div>';
-          return;
-        }
-        try {
-          scannerStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-          video.srcObject = scannerStream;
-          await video.play();
-          camWrap.hidden = false;
-          btn.textContent = 'Stop Camera';
-          const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-          scannerScanTimer = setInterval(async () => {
-            try {
-              const codes = await detector.detect(video);
-              if (codes && codes.length && codes[0].rawValue) {
-                const val = String(codes[0].rawValue).trim();
-                qrInput.value = val;
-                stopScannerHardware();
-                camWrap.hidden = true;
-                btn.textContent = 'Start Camera Scanner';
-                await doVerify(val);
-              }
-            } catch (_) {}
-          }, 350);
-        } catch (err) {
-          resultBox.innerHTML = `<div style="font-size:12.5px;color:#fca5a5">${esc(err instanceof Error ? err.message : 'Camera permission denied.')}</div>`;
-        }
-      });
-    };
-
-    const existing = await window.NDOBAC_SCANNER.me();
-    if (existing.status === 200 && existing.body.ok) {
-      renderWorkspace(existing.body.operator, existing.body.server_date_dhaka);
-    } else {
-      renderLogin('');
-    }
-  }
+  requestAnimationFrame(() => setTimeout(() => { void runBootHydration(); }, 0));
 })();
 </script>
 </body>

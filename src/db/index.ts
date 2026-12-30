@@ -109,6 +109,8 @@ function buildPostgresSslOption(
   return { rejectUnauthorized: false };
 }
 
+const isServerless = Boolean(process.env['VERCEL'] || process.env['AWS_LAMBDA_FUNCTION_NAME']);
+
 function buildCloudSqlPool(): Pool {
   const sqlHost = (process.env['SQL_HOST'] || '').trim();
   const ca = resolveCaCertificate(process.env['SQL_SSL_CA_CERT'] || process.env['PG_SSL_CA_CERT']);
@@ -127,8 +129,10 @@ function buildCloudSqlPool(): Pool {
     password: process.env['SQL_PASSWORD'],
     database: process.env['SQL_DB_NAME'],
     ssl,
-    max: 10,
+    max: isServerless ? 3 : 10,
+    idleTimeoutMillis: isServerless ? 10000 : 30000,
     connectionTimeoutMillis: 15000,
+    allowExitOnIdle: isServerless,
   });
   pool.on('error', (err) => {
     console.error('Unexpected error on idle Cloud SQL pool client:', err);
@@ -144,8 +148,10 @@ function buildSupabasePool(connectionString: string): Pool {
       ['SUPABASE_SSL_CA_BASE64', 'SUPABASE_DB_CA_CERT', 'PG_SSL_CA_CERT', 'PGSSLROOTCERT'],
       'SupabasePool',
     ),
-    max: 10,
+    max: isServerless ? 3 : 10,
+    idleTimeoutMillis: isServerless ? 10000 : 30000,
     connectionTimeoutMillis: 15000,
+    allowExitOnIdle: isServerless,
   });
   pool.on('error', (err) => {
     console.error('Unexpected error on idle Supabase pool client:', err);

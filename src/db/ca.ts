@@ -11,6 +11,9 @@ import {
   sanitizeFileSize,
   sanitizeMimeType,
   sanitizeStoredFileName,
+  validateInstagramUrlOrHandle,
+  validateOptionalHttpsUrl,
+  validateSafeHttpsUrl,
 } from '../lib/drive-upload.ts';
 
 const STOP_WORDS = new Set([
@@ -46,19 +49,41 @@ export interface CaCustomQuestion {
   longText: boolean;
 }
 
+export interface CaFormFieldsConfig {
+  timestampInfo: CaFormFieldConfig;
+  email: CaFormFieldConfig;
+  fullName: CaFormFieldConfig;
+  institutionName: CaFormFieldConfig;
+  branch: CaFormFieldConfig;
+  educationalLevel: CaFormFieldConfig;
+  className: CaFormFieldConfig;
+  rollNo: CaFormFieldConfig;
+  phone: CaFormFieldConfig;
+  whatsappNumber: CaFormFieldConfig;
+  facebookUrl: CaFormFieldConfig;
+  instagramUrl: CaFormFieldConfig;
+  socialFollowers: CaFormFieldConfig;
+  previousExperience: CaFormFieldConfig;
+  caAchievement: CaFormFieldConfig;
+  estimatedParticipants: CaFormFieldConfig;
+  institutionalClubs: CaFormFieldConfig;
+  extraCurricularActivities: CaFormFieldConfig;
+  photo: CaFormFieldConfig;
+  obacMemberRef: CaFormFieldConfig;
+  acknowledgement: CaFormFieldConfig;
+}
+
 export interface CaSettingsConfig {
   emailSubject: string;
   emailBodyTemplate: string;
   fbGroupUrl: string;
+  formTitle: string;
+  formSubtitle: string;
+  submitButtonText: string;
   photoWarningText: string;
-  formFieldsConfig: {
-    fullName: CaFormFieldConfig;
-    institutionName: CaFormFieldConfig;
-    className: CaFormFieldConfig;
-    rollNo: CaFormFieldConfig;
-    phone: CaFormFieldConfig;
-    photo: CaFormFieldConfig;
-  };
+  photoConfirmText: string;
+  acknowledgementText: string;
+  formFieldsConfig: CaFormFieldsConfig;
   customQuestions: CaCustomQuestion[];
 }
 
@@ -78,27 +103,125 @@ export const DEFAULT_CA_SETTINGS: CaSettingsConfig = {
     'Notre Dame Outward Bound Adventure Club (NDOBAC)',
   ].join('\n'),
   fbGroupUrl: 'https://www.facebook.com/groups/',
+  formTitle: 'Apply as Campus Ambassador',
+  formSubtitle:
+    'Complete all fields below (one application per verified Google account). Selected ambassadors receive their permanent CA code here and via email.',
+  submitButtonText: 'Submit CA Application',
   photoWarningText:
     'Important Photo Requirement: Your face must be clearly visible. Please use a clean, clear background—photos where your face is hidden, blurred, or unrecognizable will not be accepted.',
+  photoConfirmText: 'I confirm my face is clearly visible with a clean, clear background.',
+  acknowledgementText:
+    'I declare that all information provided above is true and accurate, and I agree to uphold all 9th NAF 2027 Campus Ambassador guidelines conducted by NDOBAC.',
   formFieldsConfig: {
-    fullName: { label: 'Full Name', placeholder: 'Your full name', required: true, enabled: true },
+    timestampInfo: {
+      label: 'Timestamp (Auto-generated)',
+      placeholder: 'Auto-recorded on submission',
+      required: false,
+      enabled: true,
+    },
+    email: {
+      label: 'Email address (Verified Google Account)',
+      placeholder: 'Verified automatically from your Google account',
+      required: true,
+      enabled: true,
+    },
+    fullName: { label: 'Name', placeholder: 'Your full name', required: true, enabled: true },
     institutionName: {
-      label: 'Institution Name',
-      placeholder: 'e.g. Notre Dame College',
+      label: 'Your Institution',
+      placeholder: 'e.g. Notre Dame College, Dhaka',
+      required: true,
+      enabled: true,
+    },
+    branch: {
+      label: 'Branch (If any)',
+      placeholder: 'e.g. Main / English Version / Evening (optional)',
+      required: false,
+      enabled: true,
+    },
+    educationalLevel: {
+      label: 'Educational Level',
+      placeholder: 'e.g. Class 11–12 / HSC / Undergraduate',
       required: true,
       enabled: true,
     },
     className: {
-      label: 'Class',
-      placeholder: 'e.g. Class 11 / Class 12',
+      label: 'Educational Level',
+      placeholder: 'e.g. Class 11–12 / HSC / Undergraduate',
       required: true,
       enabled: true,
     },
-    rollNo: { label: 'Roll No', placeholder: 'e.g. 123456', required: false, enabled: true },
-    phone: { label: 'Phone Number', placeholder: '01712345678', required: false, enabled: true },
+    rollNo: { label: 'Roll No', placeholder: 'e.g. 123456', required: false, enabled: false },
+    phone: { label: 'Phone Number', placeholder: '017XXXXXXXX', required: true, enabled: true },
+    whatsappNumber: {
+      label: 'Whatsapp Number',
+      placeholder: '017XXXXXXXX',
+      required: true,
+      enabled: true,
+    },
+    facebookUrl: {
+      label: 'Facebook Profile URL',
+      placeholder: 'https://www.facebook.com/your.profile',
+      required: true,
+      enabled: true,
+    },
+    instagramUrl: {
+      label: 'Instagram Profile URL',
+      placeholder: 'https://www.instagram.com/username or @username',
+      required: false,
+      enabled: true,
+    },
+    socialFollowers: {
+      label: 'How many followers do you have on your social accounts',
+      placeholder: 'e.g. FB 2.4k, IG 1.2k',
+      required: false,
+      enabled: true,
+    },
+    previousExperience: {
+      label: 'Do you have any previous experience of being a Campus Ambassador?',
+      placeholder: 'Share any previous Campus Ambassador roles or write N/A if none...',
+      required: false,
+      enabled: true,
+    },
+    caAchievement: {
+      label: 'Do you have any achievement as a Campus Ambassador?',
+      placeholder: 'Awards, Best CA titles, milestone achievements (optional)',
+      required: false,
+      enabled: true,
+    },
+    estimatedParticipants: {
+      label: 'How many participants can you bring approximately?',
+      placeholder: 'e.g. 25–40 participants',
+      required: false,
+      enabled: true,
+    },
+    institutionalClubs: {
+      label: 'Are you connected with any Institutional clubs?',
+      placeholder: 'Club names and your position/role (if any)',
+      required: false,
+      enabled: true,
+    },
+    extraCurricularActivities: {
+      label: 'Are you connected with any kind of extra-curricular activities?',
+      placeholder: 'Debate, science fairs, volunteering, sports, leadership, etc.',
+      required: false,
+      enabled: true,
+    },
     photo: {
-      label: 'Applicant Photo (Original high-res JPG, PNG, WebP, or HEIC)',
+      label: 'Your picture (Original high-res JPG, PNG, WebP, or HEIC)',
       placeholder: '',
+      required: true,
+      enabled: true,
+    },
+    obacMemberRef: {
+      label: 'OBAC Member Reference (If any)',
+      placeholder: 'Optional — Name of referring OBAC member (visible to Admin only)',
+      required: false,
+      enabled: true,
+    },
+    acknowledgement: {
+      label: 'Acknowledgement',
+      placeholder:
+        'I declare that all information provided above is true and accurate, and I agree to uphold all 9th NAF 2027 Campus Ambassador guidelines conducted by NDOBAC.',
       required: true,
       enabled: true,
     },
@@ -113,8 +236,22 @@ type SqlRunner = {
 };
 
 const REQUIRED_CA_COLUMNS = [
+  'branch',
+  'educational_level',
   'class_name',
   'roll_no',
+  'whatsapp_number',
+  'facebook_url',
+  'instagram_url',
+  'social_followers',
+  'previous_experience',
+  'ca_achievement',
+  'estimated_participants',
+  'institutional_clubs',
+  'extra_curricular_activities',
+  'obac_member_ref',
+  'acknowledged',
+  'acknowledged_at',
   'custom_answers',
   'photo_data',
   'photo_mime',
@@ -123,6 +260,8 @@ const REQUIRED_CA_COLUMNS = [
   'photo_direct_url',
   'photo_file_name',
   'photo_file_size',
+  'referral_count',
+  'total_points',
   'ca_selection_email_sent_at',
   'email_sent_at',
   'selected_by',
@@ -146,9 +285,23 @@ export async function ensureCaTableOnConnection(runner: SqlRunner): Promise<bool
           "institution_name" text NOT NULL,
           "institution_code" text NOT NULL DEFAULT '',
           "institution_norm" text NOT NULL DEFAULT '',
+          "branch" text NOT NULL DEFAULT '',
+          "educational_level" text NOT NULL DEFAULT '',
           "class_name" text NOT NULL DEFAULT '',
           "roll_no" text NOT NULL DEFAULT '',
           "phone" text NOT NULL DEFAULT '',
+          "whatsapp_number" text NOT NULL DEFAULT '',
+          "facebook_url" text NOT NULL DEFAULT '',
+          "instagram_url" text NOT NULL DEFAULT '',
+          "social_followers" text NOT NULL DEFAULT '',
+          "previous_experience" text NOT NULL DEFAULT '',
+          "ca_achievement" text NOT NULL DEFAULT '',
+          "estimated_participants" text NOT NULL DEFAULT '',
+          "institutional_clubs" text NOT NULL DEFAULT '',
+          "extra_curricular_activities" text NOT NULL DEFAULT '',
+          "obac_member_ref" text NOT NULL DEFAULT '',
+          "acknowledged" boolean NOT NULL DEFAULT false,
+          "acknowledged_at" timestamptz,
           "custom_answers" jsonb NOT NULL DEFAULT '{}'::jsonb,
           "photo_data" bytea,
           "photo_mime" text NOT NULL DEFAULT '',
@@ -158,6 +311,8 @@ export async function ensureCaTableOnConnection(runner: SqlRunner): Promise<bool
           "photo_file_name" text NOT NULL DEFAULT '',
           "photo_file_size" integer NOT NULL DEFAULT 0,
           "ca_code" text UNIQUE,
+          "referral_count" integer NOT NULL DEFAULT 0,
+          "total_points" integer NOT NULL DEFAULT 0,
           "status" text NOT NULL DEFAULT 'submitted' CHECK ("status" IN ('submitted', 'selected', 'rejected')),
           "email_sent_at" timestamptz,
           "ca_selection_email_sent_at" timestamptz,
@@ -198,8 +353,22 @@ export async function ensureCaTableOnConnection(runner: SqlRunner): Promise<bool
           ALTER TABLE "ca_registrations" ALTER COLUMN "ca_code" DROP NOT NULL;
           ALTER TABLE "ca_registrations" ALTER COLUMN "institution_code" SET DEFAULT '';
           ALTER TABLE "ca_registrations" ALTER COLUMN "institution_norm" SET DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "branch" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "educational_level" text NOT NULL DEFAULT '';
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "class_name" text NOT NULL DEFAULT '';
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "roll_no" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "whatsapp_number" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "facebook_url" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "instagram_url" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "social_followers" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "previous_experience" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "ca_achievement" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "estimated_participants" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "institutional_clubs" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "extra_curricular_activities" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "obac_member_ref" text NOT NULL DEFAULT '';
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "acknowledged" boolean NOT NULL DEFAULT false;
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "acknowledged_at" timestamptz;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "custom_answers" jsonb NOT NULL DEFAULT '{}'::jsonb;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_data" bytea;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_mime" text NOT NULL DEFAULT '';
@@ -208,10 +377,16 @@ export async function ensureCaTableOnConnection(runner: SqlRunner): Promise<bool
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_direct_url" text NOT NULL DEFAULT '';
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_file_name" text NOT NULL DEFAULT '';
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_file_size" integer NOT NULL DEFAULT 0;
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "referral_count" integer NOT NULL DEFAULT 0;
+          ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "total_points" integer NOT NULL DEFAULT 0;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "email_sent_at" timestamptz;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "ca_selection_email_sent_at" timestamptz;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "selected_by" text;
           ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "selected_at" timestamptz;
+
+          UPDATE "ca_registrations"
+            SET "educational_level" = "class_name"
+            WHERE "educational_level" = '' AND "class_name" <> '';
 
           UPDATE "ca_registrations"
             SET "ca_selection_email_sent_at" = "email_sent_at"
@@ -414,9 +589,23 @@ export interface CaRegistrationDTO {
   fullName: string;
   institutionName: string;
   institutionCode: string;
+  branch: string;
+  educationalLevel: string;
   className: string;
   rollNo: string;
   phone: string;
+  whatsappNumber: string;
+  facebookUrl: string;
+  instagramUrl: string;
+  socialFollowers: string;
+  previousExperience: string;
+  caAchievement: string;
+  estimatedParticipants: string;
+  institutionalClubs: string;
+  extraCurricularActivities: string;
+  hasObacMemberRef: boolean;
+  acknowledged: boolean;
+  acknowledgedAt: string | null;
   customAnswers: Record<string, CaCustomAnswerEntry>;
   hasPhoto: boolean;
   photoMime: string;
@@ -432,7 +621,8 @@ export interface CaRegistrationDTO {
   selectedAt: string | null;
   createdAt: string;
   updatedAt: string;
-  // Admin-only referral metrics — NEVER populated on applicant self-view routes.
+  // Admin-only referral fields & metrics — NEVER populated on applicant self-view routes.
+  obacMemberRef?: string;
   referralCount?: number;
   totalPoints?: number;
 }
@@ -459,16 +649,30 @@ function normalizeStoredCustomAnswers(raw: unknown): Record<string, CaCustomAnsw
   return out;
 }
 
-function formatCa(row: {
+interface CaRowShape {
   id: number;
   caCode: string | null;
   ownerEmail: string;
   fullName: string;
   institutionName: string;
   institutionCode: string;
+  branch?: string;
+  educationalLevel?: string;
   className: string;
   rollNo: string;
   phone: string;
+  whatsappNumber?: string;
+  facebookUrl?: string;
+  instagramUrl?: string;
+  socialFollowers?: string;
+  previousExperience?: string;
+  caAchievement?: string;
+  estimatedParticipants?: string;
+  institutionalClubs?: string;
+  extraCurricularActivities?: string;
+  obacMemberRef?: string;
+  acknowledged?: boolean;
+  acknowledgedAt?: Date | null;
   customAnswers?: unknown;
   photoMime: string;
   photoFileId?: string;
@@ -485,7 +689,9 @@ function formatCa(row: {
   updatedAt: Date;
   hasPhoto?: boolean;
   photoData?: Buffer | null;
-}): CaRegistrationDTO {
+}
+
+function formatCa(row: CaRowShape): CaRegistrationDTO {
   const hasPhoto =
     typeof row.hasPhoto === 'boolean'
       ? row.hasPhoto
@@ -496,6 +702,7 @@ function formatCa(row: {
             (row.photoData && row.photoData.length > 0),
         );
   const sentTs = row.caSelectionEmailSentAt || row.emailSentAt || null;
+  const level = (row.educationalLevel || row.className || '').trim();
   return {
     id: row.id,
     caCode: row.status === 'selected' ? row.caCode : null,
@@ -503,9 +710,23 @@ function formatCa(row: {
     fullName: row.fullName,
     institutionName: row.institutionName,
     institutionCode: row.institutionCode,
-    className: row.className,
+    branch: row.branch || '',
+    educationalLevel: level,
+    className: level,
     rollNo: row.rollNo,
     phone: row.phone,
+    whatsappNumber: row.whatsappNumber || '',
+    facebookUrl: row.facebookUrl || '',
+    instagramUrl: row.instagramUrl || '',
+    socialFollowers: row.socialFollowers || '',
+    previousExperience: row.previousExperience || '',
+    caAchievement: row.caAchievement || '',
+    estimatedParticipants: row.estimatedParticipants || '',
+    institutionalClubs: row.institutionalClubs || '',
+    extraCurricularActivities: row.extraCurricularActivities || '',
+    hasObacMemberRef: Boolean(row.obacMemberRef && row.obacMemberRef.trim()),
+    acknowledged: Boolean(row.acknowledged),
+    acknowledgedAt: row.acknowledgedAt ? row.acknowledgedAt.toISOString() : null,
     customAnswers: normalizeStoredCustomAnswers(row.customAnswers),
     hasPhoto,
     photoMime: row.photoMime || '',
@@ -524,35 +745,11 @@ function formatCa(row: {
   };
 }
 
-function formatCaForAdmin(row: {
-  id: number;
-  caCode: string | null;
-  ownerEmail: string;
-  fullName: string;
-  institutionName: string;
-  institutionCode: string;
-  className: string;
-  rollNo: string;
-  phone: string;
-  customAnswers?: unknown;
-  photoMime: string;
-  photoFileId?: string;
-  photoUrl?: string;
-  photoDirectUrl?: string;
-  photoFileName?: string;
-  photoFileSize?: number;
-  status: CaStatus;
-  emailSentAt: Date | null;
-  caSelectionEmailSentAt?: Date | null;
-  selectedBy: string | null;
-  selectedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
-  photoData?: Buffer | null;
-}, stats?: CaReferralStats): CaRegistrationDTO {
+function formatCaForAdmin(row: CaRowShape, stats?: CaReferralStats): CaRegistrationDTO {
   return {
     ...formatCa(row),
     caCode: row.caCode ?? null,
+    obacMemberRef: row.obacMemberRef || '',
     referralCount: stats?.referralCount ?? 0,
     totalPoints: stats?.totalPoints ?? 0,
   };
@@ -597,30 +794,39 @@ function mergeCaSettings(raw: unknown): CaSettingsConfig {
       : {};
 
   const mergeField = (
-    key: keyof CaSettingsConfig['formFieldsConfig'],
-    forceRequired?: boolean,
+    key: keyof CaFormFieldsConfig,
+    opts?: { forceRequired?: boolean; forceEnabled?: boolean },
   ): CaFormFieldConfig => {
     const def = DEFAULT_CA_SETTINGS.formFieldsConfig[key];
-    const f =
+    const fallbackKey = key === 'educationalLevel' ? 'className' : undefined;
+    const rawCandidate =
       rawFields[key] && typeof rawFields[key] === 'object'
-        ? (rawFields[key] as Record<string, unknown>)
-        : {};
+        ? rawFields[key]
+        : fallbackKey && rawFields[fallbackKey] && typeof rawFields[fallbackKey] === 'object'
+          ? rawFields[fallbackKey]
+          : {};
+    const f = rawCandidate as Record<string, unknown>;
     return {
       label:
         typeof f['label'] === 'string' && f['label'].trim()
-          ? f['label'].trim().slice(0, 80)
+          ? f['label'].trim().slice(0, 240)
           : def.label,
       placeholder:
         typeof f['placeholder'] === 'string'
-          ? f['placeholder'].trim().slice(0, 120)
+          ? f['placeholder'].trim().slice(0, 300)
           : def.placeholder,
       required:
-        forceRequired === true
+        opts?.forceRequired === true
           ? true
           : typeof f['required'] === 'boolean'
             ? f['required']
             : def.required,
-      enabled: typeof f['enabled'] === 'boolean' ? f['enabled'] : def.enabled !== false,
+      enabled:
+        opts?.forceEnabled === true
+          ? true
+          : typeof f['enabled'] === 'boolean'
+            ? f['enabled']
+            : def.enabled !== false,
     };
   };
 
@@ -662,6 +868,8 @@ function mergeCaSettings(raw: unknown): CaSettingsConfig {
     });
   }
 
+  const educationalLevelCfg = mergeField('educationalLevel');
+
   return {
     emailSubject:
       typeof src['emailSubject'] === 'string' && src['emailSubject'].trim()
@@ -672,17 +880,52 @@ function mergeCaSettings(raw: unknown): CaSettingsConfig {
         ? src['emailBodyTemplate'].trim().slice(0, 4000)
         : DEFAULT_CA_SETTINGS.emailBodyTemplate,
     fbGroupUrl: fbSafe.slice(0, 400),
+    formTitle:
+      typeof src['formTitle'] === 'string' && src['formTitle'].trim()
+        ? src['formTitle'].trim().slice(0, 120)
+        : DEFAULT_CA_SETTINGS.formTitle,
+    formSubtitle:
+      typeof src['formSubtitle'] === 'string' && src['formSubtitle'].trim()
+        ? src['formSubtitle'].trim().slice(0, 500)
+        : DEFAULT_CA_SETTINGS.formSubtitle,
+    submitButtonText:
+      typeof src['submitButtonText'] === 'string' && src['submitButtonText'].trim()
+        ? src['submitButtonText'].trim().slice(0, 80)
+        : DEFAULT_CA_SETTINGS.submitButtonText,
     photoWarningText:
       typeof src['photoWarningText'] === 'string' && src['photoWarningText'].trim()
         ? src['photoWarningText'].trim().slice(0, 600)
         : DEFAULT_CA_SETTINGS.photoWarningText,
+    photoConfirmText:
+      typeof src['photoConfirmText'] === 'string' && src['photoConfirmText'].trim()
+        ? src['photoConfirmText'].trim().slice(0, 300)
+        : DEFAULT_CA_SETTINGS.photoConfirmText,
+    acknowledgementText:
+      typeof src['acknowledgementText'] === 'string' && src['acknowledgementText'].trim()
+        ? src['acknowledgementText'].trim().slice(0, 600)
+        : DEFAULT_CA_SETTINGS.acknowledgementText,
     formFieldsConfig: {
-      fullName: mergeField('fullName', true),
-      institutionName: mergeField('institutionName', true),
-      className: mergeField('className', true),
+      timestampInfo: mergeField('timestampInfo', { forceEnabled: true }),
+      email: mergeField('email', { forceRequired: true, forceEnabled: true }),
+      fullName: mergeField('fullName', { forceRequired: true, forceEnabled: true }),
+      institutionName: mergeField('institutionName', { forceRequired: true, forceEnabled: true }),
+      branch: mergeField('branch'),
+      educationalLevel: educationalLevelCfg,
+      className: educationalLevelCfg,
       rollNo: mergeField('rollNo'),
       phone: mergeField('phone'),
-      photo: mergeField('photo', true),
+      whatsappNumber: mergeField('whatsappNumber'),
+      facebookUrl: mergeField('facebookUrl'),
+      instagramUrl: mergeField('instagramUrl'),
+      socialFollowers: mergeField('socialFollowers'),
+      previousExperience: mergeField('previousExperience'),
+      caAchievement: mergeField('caAchievement'),
+      estimatedParticipants: mergeField('estimatedParticipants'),
+      institutionalClubs: mergeField('institutionalClubs'),
+      extraCurricularActivities: mergeField('extraCurricularActivities'),
+      photo: mergeField('photo', { forceRequired: true, forceEnabled: true }),
+      obacMemberRef: mergeField('obacMemberRef'),
+      acknowledgement: mergeField('acknowledgement', { forceRequired: true, forceEnabled: true }),
     },
     customQuestions,
   };
@@ -702,7 +945,19 @@ export async function saveCaSettings(
   actorEmail: string,
   actorUid: string,
 ): Promise<CaSettingsConfig> {
-  const merged = mergeCaSettings(input);
+  const existing = await getCaSettings();
+  const patch = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+  const mergedInput: Record<string, unknown> = {
+    ...existing,
+    ...patch,
+    formFieldsConfig: {
+      ...existing.formFieldsConfig,
+      ...(patch['formFieldsConfig'] && typeof patch['formFieldsConfig'] === 'object'
+        ? (patch['formFieldsConfig'] as Record<string, unknown>)
+        : {}),
+    },
+  };
+  const merged = mergeCaSettings(mergedInput);
   await db
     .insert(siteSections)
     .values({
@@ -737,9 +992,23 @@ const caSummarySelection = {
   fullName: caRegistrations.fullName,
   institutionName: caRegistrations.institutionName,
   institutionCode: caRegistrations.institutionCode,
+  branch: caRegistrations.branch,
+  educationalLevel: caRegistrations.educationalLevel,
   className: caRegistrations.className,
   rollNo: caRegistrations.rollNo,
   phone: caRegistrations.phone,
+  whatsappNumber: caRegistrations.whatsappNumber,
+  facebookUrl: caRegistrations.facebookUrl,
+  instagramUrl: caRegistrations.instagramUrl,
+  socialFollowers: caRegistrations.socialFollowers,
+  previousExperience: caRegistrations.previousExperience,
+  caAchievement: caRegistrations.caAchievement,
+  estimatedParticipants: caRegistrations.estimatedParticipants,
+  institutionalClubs: caRegistrations.institutionalClubs,
+  extraCurricularActivities: caRegistrations.extraCurricularActivities,
+  obacMemberRef: caRegistrations.obacMemberRef,
+  acknowledged: caRegistrations.acknowledged,
+  acknowledgedAt: caRegistrations.acknowledgedAt,
   customAnswers: caRegistrations.customAnswers,
   photoMime: caRegistrations.photoMime,
   photoFileId: caRegistrations.photoFileId,
@@ -755,6 +1024,27 @@ const caSummarySelection = {
   createdAt: caRegistrations.createdAt,
   updatedAt: caRegistrations.updatedAt,
 };
+
+function cleanPhoneField(raw: unknown, fieldLabel: string, required: boolean): string {
+  const val = String(raw || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (!val) {
+    if (required) throw new Error(`${fieldLabel} is required.`);
+    return '';
+  }
+  const digits = val.replace(/\D/g, '');
+  if (digits.length < 6 || !/^[+\d()\s-]{6,40}$/.test(val)) {
+    throw new Error(`Please enter a valid ${fieldLabel}.`);
+  }
+  return val;
+}
+
+function cleanShortText(raw: unknown, maxLen: number): string {
+  return String(raw || '').trim().replace(/\s+/g, ' ').slice(0, maxLen);
+}
+
+function cleanLongText(raw: unknown, maxLen = 4000): string {
+  return String(raw || '').trim().slice(0, maxLen);
+}
 
 export async function getMyCaRegistration(
   ownerUid: string,
@@ -819,9 +1109,22 @@ export async function registerCampusAmbassador(
   input: {
     fullName: string;
     institutionName: string;
-    className: string;
+    branch?: string;
+    educationalLevel?: string;
+    className?: string;
     rollNo?: string;
     phone?: string;
+    whatsappNumber?: string;
+    facebookUrl?: string;
+    instagramUrl?: string;
+    socialFollowers?: string;
+    previousExperience?: string;
+    caAchievement?: string;
+    estimatedParticipants?: string;
+    institutionalClubs?: string;
+    extraCurricularActivities?: string;
+    obacMemberRef?: string;
+    acknowledged?: boolean;
     customAnswers?: Record<string, unknown>;
     photoBase64?: string;
     photoMime?: string;
@@ -837,30 +1140,85 @@ export async function registerCampusAmbassador(
 
   const cleanUid = ownerUid.trim();
   const cleanEmail = ownerEmail.trim().toLowerCase();
-  const fullName = input.fullName.trim().slice(0, 120);
-  const institutionName = input.institutionName.trim().slice(0, 160);
-  const className = input.className.trim().slice(0, 60);
-  const rollNo = (input.rollNo || '').trim().slice(0, 40);
-  const phone = (input.phone || '').trim().slice(0, 40);
+  const fullName = cleanShortText(input.fullName, 120);
+  const institutionName = cleanShortText(input.institutionName, 160);
+  const branch = cleanShortText(input.branch, 120);
+  const educationalLevel = cleanShortText(input.educationalLevel || input.className, 80);
+  const rollNo = cleanShortText(input.rollNo, 40);
+
+  const fcfg = settings.formFieldsConfig;
+  const isFieldRequired = (key: keyof CaFormFieldsConfig): boolean =>
+    fcfg[key].enabled !== false && Boolean(fcfg[key].required);
 
   if (!cleanUid || !cleanEmail) {
     throw new Error('Verified Google account identity is required.');
   }
   if (!fullName || fullName.length < 2) {
-    throw new Error(`${settings.formFieldsConfig.fullName.label} is required.`);
+    throw new Error(`${fcfg.fullName.label || 'Name'} is required.`);
   }
   if (!institutionName || institutionName.length < 2) {
-    throw new Error(`${settings.formFieldsConfig.institutionName.label} is required.`);
+    throw new Error(`${fcfg.institutionName.label || 'Your Institution'} is required.`);
   }
-  if (!className) {
-    throw new Error(`${settings.formFieldsConfig.className.label} is required.`);
+  if (isFieldRequired('branch') && !branch) {
+    throw new Error(`${fcfg.branch.label || 'Branch'} is required.`);
   }
-  if (settings.formFieldsConfig.rollNo.enabled !== false && settings.formFieldsConfig.rollNo.required && !rollNo) {
-    throw new Error(`${settings.formFieldsConfig.rollNo.label} is required.`);
+  if (isFieldRequired('educationalLevel') && !educationalLevel) {
+    throw new Error(`${fcfg.educationalLevel.label || 'Educational Level'} is required.`);
   }
-  if (settings.formFieldsConfig.phone.enabled !== false && settings.formFieldsConfig.phone.required && !phone) {
-    throw new Error(`${settings.formFieldsConfig.phone.label} is required.`);
+  if (isFieldRequired('rollNo') && !rollNo) {
+    throw new Error(`${fcfg.rollNo.label || 'Roll No'} is required.`);
   }
+
+  const phone = cleanPhoneField(
+    input.phone,
+    fcfg.phone.label || 'Phone Number',
+    isFieldRequired('phone'),
+  );
+  const whatsappNumber = cleanPhoneField(
+    input.whatsappNumber,
+    fcfg.whatsappNumber.label || 'Whatsapp Number',
+    isFieldRequired('whatsappNumber'),
+  );
+  const facebookUrl = isFieldRequired('facebookUrl')
+    ? validateSafeHttpsUrl(input.facebookUrl, fcfg.facebookUrl.label || 'Facebook Profile URL')
+    : validateOptionalHttpsUrl(input.facebookUrl, fcfg.facebookUrl.label || 'Facebook Profile URL');
+  const instagramUrl = validateInstagramUrlOrHandle(input.instagramUrl);
+  if (isFieldRequired('instagramUrl') && !instagramUrl) {
+    throw new Error(`${fcfg.instagramUrl.label || 'Instagram Profile URL'} is required.`);
+  }
+  const socialFollowers = cleanShortText(input.socialFollowers, 160);
+  if (isFieldRequired('socialFollowers') && !socialFollowers) {
+    throw new Error(`${fcfg.socialFollowers.label || 'Social Followers'} is required.`);
+  }
+  const previousExperience = cleanLongText(input.previousExperience, 2500);
+  if (isFieldRequired('previousExperience') && !previousExperience) {
+    throw new Error(`${fcfg.previousExperience.label || 'Previous CA experience'} is required.`);
+  }
+  const caAchievement = cleanLongText(input.caAchievement, 2500);
+  if (isFieldRequired('caAchievement') && !caAchievement) {
+    throw new Error(`${fcfg.caAchievement.label || 'CA achievement'} is required.`);
+  }
+  const estimatedParticipants = cleanShortText(input.estimatedParticipants, 80);
+  if (isFieldRequired('estimatedParticipants') && !estimatedParticipants) {
+    throw new Error(`${fcfg.estimatedParticipants.label || 'Estimated participants'} is required.`);
+  }
+  const institutionalClubs = cleanLongText(input.institutionalClubs, 1500);
+  if (isFieldRequired('institutionalClubs') && !institutionalClubs) {
+    throw new Error(`${fcfg.institutionalClubs.label || 'Institutional clubs'} is required.`);
+  }
+  const extraCurricularActivities = cleanLongText(input.extraCurricularActivities, 2500);
+  if (isFieldRequired('extraCurricularActivities') && !extraCurricularActivities) {
+    throw new Error(`${fcfg.extraCurricularActivities.label || 'Extra-curricular activities'} is required.`);
+  }
+  const obacMemberRef = cleanShortText(input.obacMemberRef, 120);
+  if (isFieldRequired('obacMemberRef') && !obacMemberRef) {
+    throw new Error(`${fcfg.obacMemberRef.label || 'OBAC Member Reference'} is required.`);
+  }
+
+  if (input.acknowledged !== true) {
+    throw new Error('You must confirm the Acknowledgement checkbox before submitting.');
+  }
+  const acknowledgedAt = new Date();
 
   const rawCustomAnswers =
     input.customAnswers && typeof input.customAnswers === 'object' && !Array.isArray(input.customAnswers)
@@ -925,7 +1283,7 @@ export async function registerCampusAmbassador(
       mimeType: photo.mime,
     });
   } else {
-    throw new Error('Applicant photo is required.');
+    throw new Error('Your picture is required.');
   }
 
   try {
@@ -954,9 +1312,23 @@ export async function registerCampusAmbassador(
           institutionName,
           institutionCode,
           institutionNorm,
-          className,
+          branch,
+          educationalLevel,
+          className: educationalLevel,
           rollNo,
           phone,
+          whatsappNumber,
+          facebookUrl,
+          instagramUrl,
+          socialFollowers,
+          previousExperience,
+          caAchievement,
+          estimatedParticipants,
+          institutionalClubs,
+          extraCurricularActivities,
+          obacMemberRef,
+          acknowledged: true,
+          acknowledgedAt,
           customAnswers,
           photoData,
           photoMime,
@@ -1020,6 +1392,12 @@ export async function updateMyCaRegistration(
     'caSelectionEmailSentAt',
     'custom_answers',
     'customAnswers',
+    'acknowledged_at',
+    'acknowledgedAt',
+    'referral_count',
+    'referralCount',
+    'total_points',
+    'totalPoints',
   ];
   for (const k of forbiddenKeys) {
     if (Object.prototype.hasOwnProperty.call(rawBody, k) && rawBody[k] !== undefined) {
@@ -1042,22 +1420,76 @@ export async function updateMyCaRegistration(
 
   const fullName =
     typeof rawBody['fullName'] === 'string'
-      ? rawBody['fullName'].trim().slice(0, 120)
+      ? cleanShortText(rawBody['fullName'], 120)
       : existing.fullName;
-  const className =
-    typeof rawBody['className'] === 'string'
-      ? rawBody['className'].trim().slice(0, 60)
-      : existing.className;
+  const branch =
+    typeof rawBody['branch'] === 'string' ? cleanShortText(rawBody['branch'], 120) : existing.branch;
+  const rawLevel =
+    typeof rawBody['educationalLevel'] === 'string'
+      ? rawBody['educationalLevel']
+      : typeof rawBody['className'] === 'string'
+        ? rawBody['className']
+        : undefined;
+  const educationalLevel =
+    rawLevel !== undefined
+      ? cleanShortText(rawLevel, 80)
+      : existing.educationalLevel || existing.className;
   const rollNo =
-    typeof rawBody['rollNo'] === 'string'
-      ? rawBody['rollNo'].trim().slice(0, 40)
-      : existing.rollNo;
+    typeof rawBody['rollNo'] === 'string' ? cleanShortText(rawBody['rollNo'], 40) : existing.rollNo;
+  const settings = await getCaSettings();
+  const fcfg = settings.formFieldsConfig;
+  const reqPhone = fcfg.phone.enabled !== false && Boolean(fcfg.phone.required);
+  const reqWa = fcfg.whatsappNumber.enabled !== false && Boolean(fcfg.whatsappNumber.required);
+  const reqEdu = fcfg.educationalLevel.enabled !== false && Boolean(fcfg.educationalLevel.required);
+
+  const phone =
+    typeof rawBody['phone'] === 'string'
+      ? cleanPhoneField(rawBody['phone'], fcfg.phone.label || 'Phone Number', reqPhone)
+      : existing.phone;
+  const whatsappNumber =
+    typeof rawBody['whatsappNumber'] === 'string'
+      ? cleanPhoneField(rawBody['whatsappNumber'], fcfg.whatsappNumber.label || 'Whatsapp Number', reqWa)
+      : existing.whatsappNumber;
+  const facebookUrl =
+    typeof rawBody['facebookUrl'] === 'string'
+      ? (fcfg.facebookUrl.enabled !== false && Boolean(fcfg.facebookUrl.required)
+          ? validateSafeHttpsUrl(rawBody['facebookUrl'], fcfg.facebookUrl.label || 'Facebook Profile URL')
+          : validateOptionalHttpsUrl(rawBody['facebookUrl'], fcfg.facebookUrl.label || 'Facebook Profile URL'))
+      : existing.facebookUrl;
+  const instagramUrl =
+    typeof rawBody['instagramUrl'] === 'string'
+      ? validateInstagramUrlOrHandle(rawBody['instagramUrl'])
+      : existing.instagramUrl;
+  const socialFollowers =
+    typeof rawBody['socialFollowers'] === 'string'
+      ? cleanShortText(rawBody['socialFollowers'], 160)
+      : existing.socialFollowers;
+  const previousExperience =
+    typeof rawBody['previousExperience'] === 'string'
+      ? cleanLongText(rawBody['previousExperience'], 2500)
+      : existing.previousExperience;
+  const caAchievement =
+    typeof rawBody['caAchievement'] === 'string'
+      ? cleanLongText(rawBody['caAchievement'], 2500)
+      : existing.caAchievement;
+  const estimatedParticipants =
+    typeof rawBody['estimatedParticipants'] === 'string'
+      ? cleanShortText(rawBody['estimatedParticipants'], 80)
+      : existing.estimatedParticipants;
+  const institutionalClubs =
+    typeof rawBody['institutionalClubs'] === 'string'
+      ? cleanLongText(rawBody['institutionalClubs'], 1500)
+      : existing.institutionalClubs;
+  const extraCurricularActivities =
+    typeof rawBody['extraCurricularActivities'] === 'string'
+      ? cleanLongText(rawBody['extraCurricularActivities'], 2500)
+      : existing.extraCurricularActivities;
 
   if (!fullName || fullName.length < 2) {
-    throw new Error('Full name is required.');
+    throw new Error(`${fcfg.fullName.label || 'Name'} is required.`);
   }
-  if (!className) {
-    throw new Error('Class is required.');
+  if (reqEdu && !educationalLevel) {
+    throw new Error(`${fcfg.educationalLevel.label || 'Educational Level'} is required.`);
   }
 
   let nextPhotoData = existing.photoData;
@@ -1113,15 +1545,27 @@ export async function updateMyCaRegistration(
       mimeType: parsed.mime,
     });
   } else if (!nextPhotoUrl && !nextPhotoDirectUrl && (!nextPhotoData || nextPhotoData.length === 0)) {
-    throw new Error('Applicant photo is required.');
+    throw new Error('Applicant picture is required.');
   }
 
   const [updated] = await db
     .update(caRegistrations)
     .set({
       fullName,
-      className,
+      branch,
+      educationalLevel,
+      className: educationalLevel,
       rollNo,
+      phone,
+      whatsappNumber,
+      facebookUrl,
+      instagramUrl,
+      socialFollowers,
+      previousExperience,
+      caAchievement,
+      estimatedParticipants,
+      institutionalClubs,
+      extraCurricularActivities,
       photoData: nextPhotoData,
       photoMime: nextPhotoMime,
       photoFileId: nextPhotoFileId,
@@ -1144,7 +1588,7 @@ export async function listCaRegistrationsAdmin(): Promise<CaRegistrationDTO[]> {
       .select(caSummarySelection)
       .from(caRegistrations)
       .orderBy(desc(caRegistrations.createdAt))
-      .limit(500),
+      .limit(1000),
     getCaReferralStatsMapAdmin(),
   ]);
   return rows.map((row) => formatCaForAdmin(row, statsMap.get(row.id)));
@@ -1155,9 +1599,21 @@ export async function updateCaFieldsAdmin(
   patch: {
     fullName?: string;
     institutionName?: string;
+    branch?: string;
+    educationalLevel?: string;
     className?: string;
     rollNo?: string;
     phone?: string;
+    whatsappNumber?: string;
+    facebookUrl?: string;
+    instagramUrl?: string;
+    socialFollowers?: string;
+    previousExperience?: string;
+    caAchievement?: string;
+    estimatedParticipants?: string;
+    institutionalClubs?: string;
+    extraCurricularActivities?: string;
+    obacMemberRef?: string;
   },
   actorEmail: string,
   actorUid: string,
@@ -1175,25 +1631,75 @@ export async function updateCaFieldsAdmin(
 
   const fullName =
     typeof patch.fullName === 'string' && patch.fullName.trim()
-      ? patch.fullName.trim().slice(0, 120)
+      ? cleanShortText(patch.fullName, 120)
       : existing.fullName;
   const institutionName =
     typeof patch.institutionName === 'string' && patch.institutionName.trim()
-      ? patch.institutionName.trim().slice(0, 160)
+      ? cleanShortText(patch.institutionName, 160)
       : existing.institutionName;
   const institutionNorm = normalizeInstitutionName(institutionName) || existing.institutionNorm;
   // Never overwrite ca_code or institutionCode if caCode is already locked
   const institutionCode = existing.caCode
     ? existing.institutionCode
     : deriveInstitutionCode(institutionName);
-  const className =
-    typeof patch.className === 'string'
-      ? patch.className.trim().slice(0, 60)
-      : existing.className;
+  const branch =
+    typeof patch.branch === 'string' ? cleanShortText(patch.branch, 120) : existing.branch;
+  const levelInput =
+    typeof patch.educationalLevel === 'string'
+      ? patch.educationalLevel
+      : typeof patch.className === 'string'
+        ? patch.className
+        : undefined;
+  const educationalLevel =
+    levelInput !== undefined
+      ? cleanShortText(levelInput, 80)
+      : existing.educationalLevel || existing.className;
   const rollNo =
-    typeof patch.rollNo === 'string' ? patch.rollNo.trim().slice(0, 40) : existing.rollNo;
+    typeof patch.rollNo === 'string' ? cleanShortText(patch.rollNo, 40) : existing.rollNo;
   const phone =
-    typeof patch.phone === 'string' ? patch.phone.trim().slice(0, 40) : existing.phone;
+    typeof patch.phone === 'string'
+      ? cleanPhoneField(patch.phone, 'Phone Number', false)
+      : existing.phone;
+  const whatsappNumber =
+    typeof patch.whatsappNumber === 'string'
+      ? cleanPhoneField(patch.whatsappNumber, 'Whatsapp Number', false)
+      : existing.whatsappNumber;
+  const facebookUrl =
+    typeof patch.facebookUrl === 'string'
+      ? validateOptionalHttpsUrl(patch.facebookUrl, 'Facebook Profile URL')
+      : existing.facebookUrl;
+  const instagramUrl =
+    typeof patch.instagramUrl === 'string'
+      ? validateInstagramUrlOrHandle(patch.instagramUrl)
+      : existing.instagramUrl;
+  const socialFollowers =
+    typeof patch.socialFollowers === 'string'
+      ? cleanShortText(patch.socialFollowers, 160)
+      : existing.socialFollowers;
+  const previousExperience =
+    typeof patch.previousExperience === 'string'
+      ? cleanLongText(patch.previousExperience, 2500)
+      : existing.previousExperience;
+  const caAchievement =
+    typeof patch.caAchievement === 'string'
+      ? cleanLongText(patch.caAchievement, 2500)
+      : existing.caAchievement;
+  const estimatedParticipants =
+    typeof patch.estimatedParticipants === 'string'
+      ? cleanShortText(patch.estimatedParticipants, 80)
+      : existing.estimatedParticipants;
+  const institutionalClubs =
+    typeof patch.institutionalClubs === 'string'
+      ? cleanLongText(patch.institutionalClubs, 1500)
+      : existing.institutionalClubs;
+  const extraCurricularActivities =
+    typeof patch.extraCurricularActivities === 'string'
+      ? cleanLongText(patch.extraCurricularActivities, 2500)
+      : existing.extraCurricularActivities;
+  const obacMemberRef =
+    typeof patch.obacMemberRef === 'string'
+      ? cleanShortText(patch.obacMemberRef, 120)
+      : existing.obacMemberRef;
 
   const [updated] = await db
     .update(caRegistrations)
@@ -1202,9 +1708,21 @@ export async function updateCaFieldsAdmin(
       institutionName,
       institutionCode,
       institutionNorm,
-      className,
+      branch,
+      educationalLevel,
+      className: educationalLevel,
       rollNo,
       phone,
+      whatsappNumber,
+      facebookUrl,
+      instagramUrl,
+      socialFollowers,
+      previousExperience,
+      caAchievement,
+      estimatedParticipants,
+      institutionalClubs,
+      extraCurricularActivities,
+      obacMemberRef,
       updatedAt: new Date(),
     })
     .where(eq(caRegistrations.id, caId))
@@ -1219,6 +1737,80 @@ export async function updateCaFieldsAdmin(
   );
 
   return formatCaForAdmin(updated!);
+}
+
+export const CA_BACKUP_HEADERS = [
+  'Timestamp',
+  'Email address',
+  'Name',
+  'Your Institution',
+  'Branch (If any)',
+  'Educational Level',
+  'Phone Number',
+  'Whatsapp Number',
+  'Facebook Profile URL',
+  'Instagram Profile URL',
+  'Social Followers',
+  'Previous CA Experience',
+  'CA Achievement',
+  'Estimated Participants',
+  'Institutional Clubs',
+  'Extra-Curricular Activities',
+  'Picture File Name',
+  'Picture Drive Link',
+  'OBAC Member Reference',
+  'Acknowledgement',
+  'Acknowledged At',
+  'Status',
+  'CA Code',
+  'Selection Email Sent At',
+  'Referrals Count',
+  'Referral Points',
+] as const;
+
+export function caDtoToBackupRow(ca: CaRegistrationDTO): string[] {
+  const emailSent = ca.caSelectionEmailSentAt || ca.emailSentAt || '';
+  return [
+    ca.createdAt,
+    ca.ownerEmail,
+    ca.fullName,
+    ca.institutionName,
+    ca.branch || '',
+    ca.educationalLevel || ca.className || '',
+    ca.phone || '',
+    ca.whatsappNumber || '',
+    ca.facebookUrl || '',
+    ca.instagramUrl || '',
+    ca.socialFollowers || '',
+    ca.previousExperience || '',
+    ca.caAchievement || '',
+    ca.estimatedParticipants || '',
+    ca.institutionalClubs || '',
+    ca.extraCurricularActivities || '',
+    ca.photoFileName || '',
+    ca.photoUrl || ca.photoDirectUrl || '',
+    ca.obacMemberRef || '',
+    ca.acknowledged ? 'Acknowledged' : 'No',
+    ca.acknowledgedAt || '',
+    ca.status,
+    ca.caCode || '',
+    emailSent,
+    String(ca.referralCount ?? 0),
+    String(ca.totalPoints ?? 0),
+  ];
+}
+
+export async function buildCaExportSnapshotAdmin(): Promise<{
+  headers: readonly string[];
+  rows: string[][];
+  total: number;
+}> {
+  const list = await listCaRegistrationsAdmin();
+  return {
+    headers: CA_BACKUP_HEADERS,
+    rows: list.map(caDtoToBackupRow),
+    total: list.length,
+  };
 }
 
 const inFlightCaEmailIds = new Set<number>();

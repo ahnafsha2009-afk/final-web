@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import QRCode from 'qrcode';
-import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, or } from 'drizzle-orm';
 import { db, ensureTicketSecurityColumns, primaryPool } from './index.ts';
 import { naf9Registrations, naf9Submissions, participants, paymentMethods, referralPointLedger } from './schema.ts';
 import { logAuditEvent } from './access.ts';
@@ -1130,6 +1130,35 @@ export async function addNaf9DriveSubmission(
           mimeType: fileMime,
         })
       : `${reg.participantName} - ${reg.institutionName} - Drive Link`.slice(0, 160);
+
+  const matchCond = normalized.fileId
+    ? or(
+        eq(naf9Submissions.driveFileId, normalized.fileId),
+        eq(naf9Submissions.driveUrl, normalized.fileUrl),
+      )
+    : eq(naf9Submissions.driveUrl, normalized.fileUrl);
+
+  const [existingSub] = await db
+    .select({
+      id: naf9Submissions.id,
+      registrationId: naf9Submissions.registrationId,
+      kind: naf9Submissions.kind,
+      fileName: naf9Submissions.fileName,
+      mimeType: naf9Submissions.mimeType,
+      fileSize: naf9Submissions.fileSize,
+      driveUrl: naf9Submissions.driveUrl,
+      driveFileId: naf9Submissions.driveFileId,
+      directViewUrl: naf9Submissions.directViewUrl,
+      createdAt: naf9Submissions.createdAt,
+    })
+    .from(naf9Submissions)
+    .where(and(eq(naf9Submissions.registrationId, reg.id), matchCond))
+    .orderBy(desc(naf9Submissions.createdAt))
+    .limit(1);
+
+  if (existingSub) {
+    return formatSubmissionMeta(existingSub);
+  }
 
   const [saved] = await db
     .insert(naf9Submissions)

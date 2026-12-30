@@ -182,9 +182,23 @@ CREATE TABLE IF NOT EXISTS "ca_registrations" (
   "institution_name" text NOT NULL,
   "institution_code" text NOT NULL DEFAULT '',
   "institution_norm" text NOT NULL DEFAULT '',
+  "branch" text NOT NULL DEFAULT '',
+  "educational_level" text NOT NULL DEFAULT '',
   "class_name" text NOT NULL DEFAULT '',
   "roll_no" text NOT NULL DEFAULT '',
   "phone" text NOT NULL DEFAULT '',
+  "whatsapp_number" text NOT NULL DEFAULT '',
+  "facebook_url" text NOT NULL DEFAULT '',
+  "instagram_url" text NOT NULL DEFAULT '',
+  "social_followers" text NOT NULL DEFAULT '',
+  "previous_experience" text NOT NULL DEFAULT '',
+  "ca_achievement" text NOT NULL DEFAULT '',
+  "estimated_participants" text NOT NULL DEFAULT '',
+  "institutional_clubs" text NOT NULL DEFAULT '',
+  "extra_curricular_activities" text NOT NULL DEFAULT '',
+  "obac_member_ref" text NOT NULL DEFAULT '',
+  "acknowledged" boolean NOT NULL DEFAULT false,
+  "acknowledged_at" timestamptz,
   "custom_answers" jsonb NOT NULL DEFAULT '{}'::jsonb,
   "photo_data" bytea,
   "photo_mime" text NOT NULL DEFAULT '',
@@ -222,8 +236,22 @@ BEGIN
     ALTER TABLE "ca_registrations" ALTER COLUMN "ca_code" DROP NOT NULL;
     ALTER TABLE "ca_registrations" ALTER COLUMN "institution_code" SET DEFAULT '';
     ALTER TABLE "ca_registrations" ALTER COLUMN "institution_norm" SET DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "branch" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "educational_level" text NOT NULL DEFAULT '';
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "class_name" text NOT NULL DEFAULT '';
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "roll_no" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "whatsapp_number" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "facebook_url" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "instagram_url" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "social_followers" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "previous_experience" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "ca_achievement" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "estimated_participants" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "institutional_clubs" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "extra_curricular_activities" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "obac_member_ref" text NOT NULL DEFAULT '';
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "acknowledged" boolean NOT NULL DEFAULT false;
+    ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "acknowledged_at" timestamptz;
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "custom_answers" jsonb NOT NULL DEFAULT '{}'::jsonb;
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_data" bytea;
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "photo_mime" text NOT NULL DEFAULT '';
@@ -236,6 +264,10 @@ BEGIN
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "ca_selection_email_sent_at" timestamptz;
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "selected_by" text;
     ALTER TABLE "ca_registrations" ADD COLUMN IF NOT EXISTS "selected_at" timestamptz;
+
+    UPDATE "ca_registrations"
+      SET "educational_level" = "class_name"
+      WHERE "educational_level" = '' AND "class_name" <> '';
 
     UPDATE "ca_registrations"
       SET "ca_selection_email_sent_at" = "email_sent_at"

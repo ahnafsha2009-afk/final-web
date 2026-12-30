@@ -215,9 +215,23 @@ export const caRegistrations = pgTable('ca_registrations', {
   institutionName: text('institution_name').notNull(),
   institutionCode: text('institution_code').notNull().default(''),
   institutionNorm: text('institution_norm').notNull().default(''),
+  branch: text('branch').notNull().default(''),
+  educationalLevel: text('educational_level').notNull().default(''),
   className: text('class_name').notNull().default(''),
   rollNo: text('roll_no').notNull().default(''),
   phone: text('phone').notNull().default(''),
+  whatsappNumber: text('whatsapp_number').notNull().default(''),
+  facebookUrl: text('facebook_url').notNull().default(''),
+  instagramUrl: text('instagram_url').notNull().default(''),
+  socialFollowers: text('social_followers').notNull().default(''),
+  previousExperience: text('previous_experience').notNull().default(''),
+  caAchievement: text('ca_achievement').notNull().default(''),
+  estimatedParticipants: text('estimated_participants').notNull().default(''),
+  institutionalClubs: text('institutional_clubs').notNull().default(''),
+  extraCurricularActivities: text('extra_curricular_activities').notNull().default(''),
+  obacMemberRef: text('obac_member_ref').notNull().default(''),
+  acknowledged: boolean('acknowledged').notNull().default(false),
+  acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
   customAnswers: jsonb('custom_answers')
     .$type<Record<string, CaCustomAnswerEntry>>()
     .notNull()
