@@ -2633,6 +2633,47 @@
     font-variant-numeric: tabular-nums;
     color: #8c1b37;
   }
+  .n9-day-note {
+    margin: 4px 0 10px;
+    font-size: 12.5px;
+    color: #6b5359;
+    line-height: 1.5;
+  }
+  .n9-sched-cs-card {
+    background: #fff;
+    border: 1px solid #e2d8c7;
+    border-radius: 12px;
+    padding: 32px 28px;
+    box-shadow: 0 12px 30px rgba(42, 6, 18, .06);
+  }
+  .n9-sched-cs-badge {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: #f5e6eb;
+    border: 1px solid rgba(140, 27, 55, .25);
+    color: #8c1b37;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+  .n9-sched-cs-card h3 {
+    margin: 0 0 10px;
+    font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -.02em;
+    color: var(--n9-ink);
+  }
+  .n9-sched-cs-card p {
+    margin: 0 0 20px;
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: #5a444b;
+    max-width: 58ch;
+  }
 
   /* Deep burgundy How to Join band */
   .n9-steps-band {
@@ -5820,7 +5861,8 @@
       countdownLeft: 'Solo, Team, Slot Limited & Signature Arenas',
       countdownRight: '26 Mar 2027 \u2013 27 Mar 2027',
       segmentsRev: 3,
-      scheduleRev: 2,
+      scheduleRev: 3,
+      scheduleVisible: false,
       stats: [
         { val: '15', title: 'Active Segments', sub: '8 Solo \u00b7 1 Signature \u00b7 3 Team \u00b7 3 Slot Limited' },
         { val: '02', title: 'Festival Days', sub: '26\u201327 March 2027' },
@@ -5834,6 +5876,10 @@
       schedKicker: 'Festival Program (Tentative)',
       schedTitle: 'Two-Day Schedule',
       schedAllLabel: 'Both Days',
+      schedComingSoonBadge: 'Coming Soon',
+      schedComingSoonTitle: 'Event Schedule Will Be Published Soon',
+      schedComingSoonText: 'The complete two-day event schedule and reporting timetable will be published here one day before the festival.',
+      schedComingSoonBtnLabel: 'Browse Segments \u2192',
       stepsKicker: 'How to Join',
       stepsTitle: 'Three Steps to Your Adventure Pass',
       stepsBtnLabel: 'Open My Registrations \u2192',
@@ -9211,6 +9257,28 @@
     const grid = document.getElementById('n9-sched-grid');
     if (!grid) return;
     const d = STATE.naf9 || DEFAULT_STATE.naf9;
+    if (d.scheduleVisible !== true) {
+      grid.classList.add('single');
+      const csBadge = d.schedComingSoonBadge !== undefined ? String(d.schedComingSoonBadge) : 'Coming Soon';
+      const csTitle = d.schedComingSoonTitle !== undefined ? String(d.schedComingSoonTitle) : 'Event Schedule Will Be Published Soon';
+      const csText = d.schedComingSoonText !== undefined ? String(d.schedComingSoonText) : 'The complete two-day event schedule and reporting timetable will be published here one day before the festival.';
+      const csBtn = d.schedComingSoonBtnLabel !== undefined ? String(d.schedComingSoonBtnLabel) : 'Browse Segments \u2192';
+      grid.innerHTML = `
+        <div class="n9-sched-cs-card">
+          ${csBadge.trim() ? `<span class="n9-sched-cs-badge">${esc(csBadge)}</span>` : ''}
+          <h3>${esc(csTitle)}</h3>
+          ${csText.trim() ? `<p>${esc(csText)}</p>` : ''}
+          ${csBtn.trim() ? `<button type="button" class="n9-btn dark" data-n9-sched-cs-btn>${esc(csBtn)}</button>` : ''}
+        </div>`;
+      grid.querySelector('[data-n9-sched-cs-btn]')?.addEventListener('click', () => {
+        const segEl = document.getElementById('n9-segments');
+        if (segEl) {
+          const headerOff = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 64) + 12;
+          go(Math.max(0, segEl.getBoundingClientRect().top + scrollY - headerOff));
+        }
+      });
+      return;
+    }
     const list = Array.isArray(d.schedule) ? d.schedule : [];
     grid.classList.toggle('single', list.length === 1);
     if (!list.length) {
@@ -9226,6 +9294,7 @@
             <h3>${esc(day.title)}</h3>
           </div>
         </div>
+        ${day.note && String(day.note).trim() ? `<p class="n9-day-note">${esc(day.note)}</p>` : ''}
         ${(day.items || []).map(it => `
           <div class="n9-sched-row">
             <span class="n9-sched-slot">${esc(it.slot)}</span>
@@ -11128,8 +11197,40 @@
                   </div>
                 </div>`;
             }).join('')}
+            ${gName === 'NAF Editions' ? (() => {
+              const sVis = Boolean(STATE.naf9 && STATE.naf9.scheduleVisible === true);
+              return `
+                <div class="vis-page-row">
+                  <div>
+                    <strong style="font-size:13px;color:#fff">9th NAF Schedule (Timetable Section)</strong>
+                    <span style="font-size:11.5px;color:#9a9aa2;margin-left:6px">#n9-schedule</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                    <span class="rbac-badge ${sVis ? 'sub' : 'pending'}">${sVis ? 'Visible' : 'Coming Soon'}</span>
+                    <button type="button" class="cms-btn ${sVis ? '' : 'primary'}" id="n9-sched-vis-acc-toggle">${sVis ? 'Set Coming Soon' : 'Make Visible'}</button>
+                    <button type="button" class="cms-btn" id="n9-sched-vis-acc-edit">Edit</button>
+                  </div>
+                </div>`;
+            })() : ''}
           </div>`;
       }).join('');
+      document.getElementById('n9-sched-vis-acc-toggle')?.addEventListener('click', async e => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        if (!STATE.naf9) STATE.naf9 = clone(DEFAULT_STATE.naf9);
+        STATE.naf9.scheduleVisible = !(STATE.naf9.scheduleVisible === true);
+        STATE.naf9.scheduleRev = 3;
+        await persistState(STATE.naf9.scheduleVisible ? '9th NAF Schedule is now Visible' : '9th NAF Schedule set to Coming Soon', 'naf-9');
+        renderNaf9();
+        renderAllPagesVisibility();
+      });
+      document.getElementById('n9-sched-vis-acc-edit')?.addEventListener('click', () => {
+        cmsTab = 'naf';
+        cmsNafKey = 'naf-9';
+        cmsNaf9Sub = 'schedule';
+        renderCmsTabs();
+        renderCmsBody();
+      });
       visBox.querySelectorAll('[data-vis-toggle]').forEach(btn => btn.addEventListener('click', async () => {
         const k = btn.dataset.visToggle;
         if (!k) return;
@@ -14230,14 +14331,37 @@
               </div>`).join('')}
           </div>`;
       } else if (cmsNaf9Sub === 'schedule') {
+        const schedVis = d.scheduleVisible === true;
         innerHtml = `
+          <div class="cms-card" style="padding:14px 18px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+            <div>
+              <div style="font-size:13px;font-weight:700;color:#fff">Schedule Timetable Visibility</div>
+              <div style="font-size:12px;color:#a1a1aa">${schedVis ? 'Currently Visible to all visitors on 9th NAF page.' : 'Currently Unvisible — visitors see &ldquo;Coming Soon&rdquo; until you publish it.'}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="rbac-badge ${schedVis ? 'sub' : 'pending'}">${schedVis ? 'Visible' : 'Coming Soon'}</span>
+              <button type="button" class="cms-btn ${schedVis ? 'danger' : 'primary'}" id="n9sc-vis-toggle">${schedVis ? 'Set Unvisible (Coming Soon)' : 'Make Schedule Visible'}</button>
+              <button type="button" class="cms-btn" id="n9sc-preview">Preview Live &rarr;</button>
+            </div>
+          </div>
+
+          <div class="cms-card">
+            <div class="cms-card-head"><h4>Coming Soon Notice (Shown while Schedule is Unvisible)</h4></div>
+            <div class="cms-grid">
+              <div class="cms-field"><label>Coming Soon Badge</label><input type="text" id="n9sc-cs-badge" value="${esc(d.schedComingSoonBadge !== undefined ? d.schedComingSoonBadge : 'Coming Soon')}"></div>
+              <div class="cms-field"><label>Button Label (blank = hide)</label><input type="text" id="n9sc-cs-btn" value="${esc(d.schedComingSoonBtnLabel !== undefined ? d.schedComingSoonBtnLabel : 'Browse Segments \u2192')}"></div>
+              <div class="cms-field full"><label>Coming Soon Heading</label><input type="text" id="n9sc-cs-title" value="${esc(d.schedComingSoonTitle !== undefined ? d.schedComingSoonTitle : 'Event Schedule Will Be Published Soon')}"></div>
+              <div class="cms-field full"><label>Coming Soon Message</label><textarea id="n9sc-cs-text" style="min-height:58px">${esc(d.schedComingSoonText !== undefined ? d.schedComingSoonText : 'The complete two-day event schedule and reporting timetable will be published here one day before the festival.')}</textarea></div>
+            </div>
+          </div>
+
           <div class="cms-card">
             <div class="cms-card-head">
               <h4>Festival Program / Schedule Heading</h4>
               <button type="button" class="cms-btn primary" id="n9c-day-add">+ Add Day</button>
             </div>
             <div class="cms-grid">
-              <div class="cms-field"><label>Kicker (top small text)</label><input type="text" id="n9sc-k" value="${esc(d.schedKicker || 'Festival Program')}"></div>
+              <div class="cms-field"><label>Kicker (top small text)</label><input type="text" id="n9sc-k" value="${esc(d.schedKicker || 'Festival Program (Tentative)')}"></div>
               <div class="cms-field"><label>Main Title</label><input type="text" id="n9sc-t" value="${esc(d.schedTitle || 'Two-Day Schedule')}"></div>
             </div>
           </div>
@@ -14245,22 +14369,29 @@
           ${d.schedule.map((day, di) => `
             <div class="cms-card">
               <div class="cms-card-head">
-                <h4>Day Card ${di + 1}: ${esc(day.title || '')}</h4>
+                <h4>Day Card ${di + 1}: ${esc(day.title || '')} (${(day.items || []).length} rows)</h4>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button type="button" class="cms-btn" data-n9day-up="${di}"${di === 0 ? ' disabled' : ''}>&uarr; Day</button>
+                  <button type="button" class="cms-btn" data-n9day-dn="${di}"${di === d.schedule.length - 1 ? ' disabled' : ''}>&darr; Day</button>
                   <button type="button" class="cms-btn primary" data-n9row-add="${di}">+ Add Slot Row</button>
                   <button type="button" class="cms-btn danger" data-n9day-del="${di}">Remove Day</button>
                 </div>
               </div>
               <div class="cms-grid" style="margin-bottom:12px">
                 <div class="cms-field"><label>Big Day Number (e.g. 26)</label><input type="text" data-n9day-num="${di}" value="${esc(day.day)}"></div>
-                <div class="cms-field"><label>Date Text (e.g. 26 MAR 2027)</label><input type="text" data-n9day-date="${di}" value="${esc(day.date)}"></div>
+                <div class="cms-field"><label>Date Text (e.g. FRIDAY, 26 MARCH 2027)</label><input type="text" data-n9day-date="${di}" value="${esc(day.date)}"></div>
                 <div class="cms-field"><label>Day Heading</label><input type="text" data-n9day-title="${di}" value="${esc(day.title)}"></div>
+                <div class="cms-field"><label>Optional Day Note / Venue</label><input type="text" data-n9day-note="${di}" value="${esc(day.note || '')}" placeholder="Optional note above timetable"></div>
               </div>
               ${(day.items || []).map((it, ri) => `
                 <div class="cms-item-box" style="flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap">
-                  <div class="cms-field" style="width:140px;flex-shrink:0"><label>Slot Label</label><input type="text" data-n9it-slot="${di}:${ri}" value="${esc(it.slot)}" placeholder="MORNING"></div>
-                  <div class="cms-field" style="flex:1;min-width:200px"><label>Activity Description</label><input type="text" data-n9it-text="${di}:${ri}" value="${esc(it.text)}" placeholder="Describe this session"></div>
-                  <button type="button" class="cms-btn danger" style="align-self:flex-end" data-n9it-del="${di}:${ri}">Remove</button>
+                  <div class="cms-field" style="width:140px;flex-shrink:0"><label>Time / Slot Label</label><input type="text" data-n9it-slot="${di}:${ri}" value="${esc(it.slot)}" placeholder="7:30 - 8:30"></div>
+                  <div class="cms-field" style="flex:1;min-width:200px"><label>Activity / Event Name</label><input type="text" data-n9it-text="${di}:${ri}" value="${esc(it.text)}" placeholder="Describe this session"></div>
+                  <div style="display:flex;gap:6px;align-self:flex-end">
+                    <button type="button" class="cms-btn" data-n9it-up="${di}:${ri}"${ri === 0 ? ' disabled' : ''}>&uarr;</button>
+                    <button type="button" class="cms-btn" data-n9it-dn="${di}:${ri}"${ri === (day.items || []).length - 1 ? ' disabled' : ''}>&darr;</button>
+                    <button type="button" class="cms-btn danger" data-n9it-del="${di}:${ri}">Remove</button>
+                  </div>
                 </div>`).join('')}
             </div>`).join('')}`;
       } else if (cmsNaf9Sub === 'steps') {
@@ -14387,7 +14518,7 @@
         });
         document.getElementById('n9c-seg-add').addEventListener('click', async () => {
           const nextNum = String(d.segments.length + 1).padStart(2, '0');
-          d.segmentsRev = 2;
+          d.segmentsRev = 3;
           d.segments.push({
             id: 'seg-' + Date.now(),
             num: nextNum,
@@ -14403,17 +14534,17 @@
           });
           await persistState('Segment added'); renderNaf9(); renderCmsNaf();
         });
-        cmsBody.querySelectorAll('[data-n9seg-num]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 2; d.segments[+el.dataset.n9segNum].num = el.value; persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9seg-title]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 2; d.segments[+el.dataset.n9segTitle].title = el.value; persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9seg-cat]').forEach(el => el.addEventListener('change', () => { d.segmentsRev = 2; d.segments[+el.dataset.n9segCat].category = el.value; persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9seg-fee]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 2; d.segments[+el.dataset.n9segFee].fee = Math.max(0, Math.round(Number(el.value) || 0)); persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9seg-team]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 2; d.segments[+el.dataset.n9segTeam].teamSize = el.value; persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9seg-prize]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 2; d.segments[+el.dataset.n9segPrize].prize = el.value; persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9seg-camp]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 2; d.segments[+el.dataset.n9segCamp].hostCampus = el.value; persistState(); }));
-        cmsBody.querySelectorAll('[data-n9seg-rh]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 2; d.segments[+el.dataset.n9segRh].rulesHeading = el.value; persistState(); }));
-        cmsBody.querySelectorAll('[data-n9seg-desc]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 2; d.segments[+el.dataset.n9segDesc].desc = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-num]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segNum].num = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-title]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segTitle].title = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-cat]').forEach(el => el.addEventListener('change', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segCat].category = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-fee]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segFee].fee = Math.max(0, Math.round(Number(el.value) || 0)); persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-team]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segTeam].teamSize = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-prize]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segPrize].prize = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-camp]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segCamp].hostCampus = el.value; persistState(); }));
+        cmsBody.querySelectorAll('[data-n9seg-rh]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segRh].rulesHeading = el.value; persistState(); }));
+        cmsBody.querySelectorAll('[data-n9seg-desc]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segDesc].desc = el.value; persistState(); renderNaf9(); }));
         cmsBody.querySelectorAll('[data-n9seg-rules]').forEach(el => el.addEventListener('input', () => {
-          d.segmentsRev = 2;
+          d.segmentsRev = 3;
           d.segments[+el.dataset.n9segRules].rules = el.value.split('\n').map(x => x.trim()).filter(Boolean);
           persistState();
         }));
@@ -14424,26 +14555,70 @@
             setTimeout(() => { if (btn) { btn.dataset.armed = '0'; btn.textContent = 'Remove Segment'; } }, 3500);
             return;
           }
-          d.segmentsRev = 2;
+          d.segmentsRev = 3;
           d.segments.splice(+btn.dataset.n9segDel, 1);
           await persistState('Segment removed'); renderNaf9(); renderCmsNaf();
         }));
       } else if (cmsNaf9Sub === 'schedule') {
-        document.getElementById('n9sc-k').addEventListener('input', e => { d.schedKicker = e.target.value; persistState(); renderNaf9(); });
-        document.getElementById('n9sc-t').addEventListener('input', e => { d.schedTitle = e.target.value; persistState(); renderNaf9(); });
+        document.getElementById('n9sc-vis-toggle')?.addEventListener('click', async e => {
+          e.currentTarget.disabled = true;
+          d.scheduleVisible = !(d.scheduleVisible === true);
+          d.scheduleRev = 3;
+          await persistState(d.scheduleVisible ? 'Schedule is now Visible' : 'Schedule set to Coming Soon');
+          renderNaf9();
+          renderCmsNaf();
+        });
+        document.getElementById('n9sc-preview')?.addEventListener('click', () => {
+          closeCms();
+          openPage('naf-9');
+          try { history.pushState(null, '', '#naf-9'); } catch (_) {}
+          setTimeout(() => {
+            const secEl = document.getElementById('n9-schedule');
+            if (secEl) {
+              const headerOff = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 64) + 12;
+              go(Math.max(0, secEl.getBoundingClientRect().top + scrollY - headerOff));
+            }
+          }, 60);
+        });
+        [['n9sc-cs-badge', v => d.schedComingSoonBadge = v],
+         ['n9sc-cs-btn', v => d.schedComingSoonBtnLabel = v],
+         ['n9sc-cs-title', v => d.schedComingSoonTitle = v],
+         ['n9sc-cs-text', v => d.schedComingSoonText = v],
+         ['n9sc-k', v => d.schedKicker = v],
+         ['n9sc-t', v => d.schedTitle = v]].forEach(([id, fn]) => {
+          const el = document.getElementById(id);
+          if (el) el.addEventListener('input', e => { d.scheduleRev = 3; fn(e.target.value); persistState(); renderNaf9(); });
+        });
         document.getElementById('n9c-day-add').addEventListener('click', async () => {
+          d.scheduleRev = 3;
           const idx = d.schedule.length + 1;
           d.schedule.push({
             day: String(25 + idx),
             date: `${25 + idx} MAR 2027`,
             title: 'New Festival Day',
-            items: [{ slot: 'MORNING', text: 'Opening briefing & gate check-in' }]
+            note: '',
+            items: [{ slot: '7:30 - 8:30', text: 'Opening briefing & gate check-in' }]
           });
           await persistState('Schedule day added'); renderNaf9(); renderCmsNaf();
         });
-        cmsBody.querySelectorAll('[data-n9day-num]').forEach(el => el.addEventListener('input', () => { d.schedule[+el.dataset.n9dayNum].day = el.value; persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9day-date]').forEach(el => el.addEventListener('input', () => { d.schedule[+el.dataset.n9dayDate].date = el.value; persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9day-title]').forEach(el => el.addEventListener('input', () => { d.schedule[+el.dataset.n9dayTitle].title = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9day-num]').forEach(el => el.addEventListener('input', () => { d.scheduleRev = 3; d.schedule[+el.dataset.n9dayNum].day = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9day-date]').forEach(el => el.addEventListener('input', () => { d.scheduleRev = 3; d.schedule[+el.dataset.n9dayDate].date = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9day-title]').forEach(el => el.addEventListener('input', () => { d.scheduleRev = 3; d.schedule[+el.dataset.n9dayTitle].title = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9day-note]').forEach(el => el.addEventListener('input', () => { d.scheduleRev = 3; d.schedule[+el.dataset.n9dayNote].note = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9day-up]').forEach(btn => btn.addEventListener('click', async () => {
+          const di = +btn.dataset.n9dayUp;
+          if (di <= 0) return;
+          d.scheduleRev = 3;
+          [d.schedule[di - 1], d.schedule[di]] = [d.schedule[di], d.schedule[di - 1]];
+          await persistState('Schedule day reordered'); renderNaf9(); renderCmsNaf();
+        }));
+        cmsBody.querySelectorAll('[data-n9day-dn]').forEach(btn => btn.addEventListener('click', async () => {
+          const di = +btn.dataset.n9dayDn;
+          if (di >= d.schedule.length - 1) return;
+          d.scheduleRev = 3;
+          [d.schedule[di + 1], d.schedule[di]] = [d.schedule[di], d.schedule[di + 1]];
+          await persistState('Schedule day reordered'); renderNaf9(); renderCmsNaf();
+        }));
         cmsBody.querySelectorAll('[data-n9day-del]').forEach(btn => btn.addEventListener('click', async () => {
           if (btn.dataset.armed !== '1') {
             btn.dataset.armed = '1';
@@ -14451,25 +14626,46 @@
             setTimeout(() => { if (btn) { btn.dataset.armed = '0'; btn.textContent = 'Remove Day'; } }, 3500);
             return;
           }
+          d.scheduleRev = 3;
           d.schedule.splice(+btn.dataset.n9dayDel, 1);
           await persistState('Schedule day removed'); renderNaf9(); renderCmsNaf();
         }));
         cmsBody.querySelectorAll('[data-n9row-add]').forEach(btn => btn.addEventListener('click', async () => {
           const di = +btn.dataset.n9rowAdd;
+          d.scheduleRev = 3;
           if (!Array.isArray(d.schedule[di].items)) d.schedule[di].items = [];
-          d.schedule[di].items.push({ slot: 'SESSION', text: 'New schedule activity' });
+          d.schedule[di].items.push({ slot: 'TIME', text: 'New schedule activity' });
           await persistState('Schedule row added'); renderNaf9(); renderCmsNaf();
         }));
         cmsBody.querySelectorAll('[data-n9it-slot]').forEach(el => el.addEventListener('input', () => {
           const [di, ri] = el.dataset.n9itSlot.split(':').map(Number);
+          d.scheduleRev = 3;
           d.schedule[di].items[ri].slot = el.value; persistState(); renderNaf9();
         }));
         cmsBody.querySelectorAll('[data-n9it-text]').forEach(el => el.addEventListener('input', () => {
           const [di, ri] = el.dataset.n9itText.split(':').map(Number);
+          d.scheduleRev = 3;
           d.schedule[di].items[ri].text = el.value; persistState(); renderNaf9();
+        }));
+        cmsBody.querySelectorAll('[data-n9it-up]').forEach(btn => btn.addEventListener('click', async () => {
+          const [di, ri] = btn.dataset.n9itUp.split(':').map(Number);
+          if (ri <= 0) return;
+          d.scheduleRev = 3;
+          const items = d.schedule[di].items;
+          [items[ri - 1], items[ri]] = [items[ri], items[ri - 1]];
+          await persistState('Schedule row moved up'); renderNaf9(); renderCmsNaf();
+        }));
+        cmsBody.querySelectorAll('[data-n9it-dn]').forEach(btn => btn.addEventListener('click', async () => {
+          const [di, ri] = btn.dataset.n9itDn.split(':').map(Number);
+          const items = d.schedule[di].items;
+          if (ri >= items.length - 1) return;
+          d.scheduleRev = 3;
+          [items[ri + 1], items[ri]] = [items[ri], items[ri + 1]];
+          await persistState('Schedule row moved down'); renderNaf9(); renderCmsNaf();
         }));
         cmsBody.querySelectorAll('[data-n9it-del]').forEach(btn => btn.addEventListener('click', async () => {
           const [di, ri] = btn.dataset.n9itDel.split(':').map(Number);
+          d.scheduleRev = 3;
           d.schedule[di].items.splice(ri, 1);
           await persistState('Schedule row removed'); renderNaf9(); renderCmsNaf();
         }));
@@ -15090,14 +15286,15 @@
           n9.segmentsRev = 3;
           changed = true;
         }
-        if (!Number(n9.scheduleRev) || Number(n9.scheduleRev) < 2) {
+        if (!Number(n9.scheduleRev) || Number(n9.scheduleRev) < 3) {
           const curSched = Array.isArray(n9.schedule) ? n9.schedule : [];
           const isPlaceholderSched = !curSched.length || curSched.some(d => d && (d.title === 'Opening Ceremony & Qualifiers' || d.title === 'Championship Finals & Closing'));
           if (isPlaceholderSched) {
             n9.schedule = clone(DEFAULT_STATE.naf9.schedule);
             if (n9.schedKicker === 'Festival Program') n9.schedKicker = DEFAULT_STATE.naf9.schedKicker;
           }
-          n9.scheduleRev = 2;
+          if (n9.scheduleVisible === undefined) n9.scheduleVisible = false;
+          n9.scheduleRev = 3;
           changed = true;
         }
         return changed;

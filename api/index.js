@@ -5671,7 +5671,7 @@ function getSheetsWebhookConfig() {
   const fallbackUploadUrl = (process.env["GAS_UPLOAD_URL"] || "").trim();
   const rawUrl = dedicatedUrl || fallbackUploadUrl;
   const secret = (process.env["GAS_SHEETS_SECRET"] || process.env["GAS_UPLOAD_SECRET"] || "").trim();
-  if (!rawUrl) {
+  if (!rawUrl || !secret) {
     return { enabled: false, url: "", secret: "" };
   }
   try {
@@ -5693,7 +5693,7 @@ function createBackupSyncToken(secret) {
     exp: now + 5 * 60 * 1e3
   };
   const payloadB64 = Buffer.from(JSON.stringify(claims), "utf8").toString("base64url");
-  const sigB64 = secret ? crypto6.createHmac("sha256", secret).update(payloadB64, "utf8").digest("base64url") : "unauthorized";
+  const sigB64 = crypto6.createHmac("sha256", secret).update(payloadB64, "utf8").digest("base64url");
   return `${payloadB64}.${sigB64}`;
 }
 function getSheetsBackupStatus() {
