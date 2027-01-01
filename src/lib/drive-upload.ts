@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 const MIME_EXT_MAP: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/jpg': 'jpg',
@@ -260,12 +262,122 @@ const DISALLOWED_UPLOAD_MIMES = new Set([
   'application/xhtml+xml',
   'application/javascript',
   'text/javascript',
+  'application/x-javascript',
   'application/x-msdownload',
+  'application/x-msdos-program',
+  'application/x-executable',
   'application/x-sh',
+  'application/x-csh',
+  'application/x-httpd-php',
+  'application/x-php',
   'text/x-shellscript',
+  'text/xml',
+  'application/xml',
 ]);
 
-export function assertSafeUploadMimeType(uploadType: 'ca' | 'lensation', mimeType: string): string {
+const DISALLOWED_EXTENSIONS = new Set([
+  'svg', 'svgz', 'html', 'htm', 'xhtml', 'xml', 'xsl',
+  'js', 'mjs', 'cjs', 'ts', 'jsx', 'tsx',
+  'php', 'phtml', 'php5', 'phar',
+  'sh', 'bash', 'zsh', 'csh', 'ksh',
+  'exe', 'dll', 'so', 'dylib', 'bin', 'msi', 'com',
+  'bat', 'cmd', 'ps1', 'vbs', 'wsf', 'scr', 'jar',
+  'jsp', 'jspx', 'asp', 'aspx', 'py', 'rb', 'pl', 'cgi', 'hta',
+]);
+
+export const MAX_SERVER_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+export type VerifiedImageMime =
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'image/gif'
+  | 'image/bmp'
+  | 'image/tiff'
+  | 'image/heic'
+  | 'image/heif'
+  | 'image/avif';
+
+const HEIF_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1']);
+const AVIF_BRANDS = new Set(['avif', 'avis']);
+
+export function detectSafeImageMimeFromMagicBytes(buf: Buffer): VerifiedImageMime | null {
+  if (!buf || buf.length < 4) return null;
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  if (buf.length >= 6) {
+    const sig6 = buf.subarray(0, 6).toString('ascii');
+    if (sig6 === 'GIF87a' || sig6 === 'GIF89a') return 'image/gif';
+  }
+  if (buf.length >= 2 && buf[0] === 0x42 && buf[1] === 0x4d) {
+    return 'image/bmp';
+  }
+  if (
+    (buf[0] === 0x49 && buf[1] === 0x49 && buf[2] === 0x2a && buf[3] === 0x00) ||
+    (buf[0] === 0x4d && buf[1] === 0x4d && buf[2] === 0x00 && buf[3] === 0x2a)
+  ) {
+    return 'image/tiff';
+  }
+  if (buf.length >= 12 && buf.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const brand = buf.subarray(8, 12).toString('ascii').toLowerCase();
+    if (AVIF_BRANDS.has(brand)) return 'image/avif';
+    if (HEIF_BRANDS.has(brand)) return brand === 'mif1' || brand === 'msf1' ? 'image/heif' : 'image/heic';
+  }
+  return null;
+}
+
+export function generateUuidStorageName(mimeType: string, fallbackExt = 'bin'): string {
+  const cleanMime = sanitizeMimeType(mimeType, 'application/octet-stream');
+  const ext = (MIME_EXT_MAP[cleanMime] || fallbackExt).replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin';
+  return `${crypto.randomUUID()}.${ext}`;
+}
+
+export function assertSafeFileExtension(originalFileName?: string): void {
+  if (!originalFileName) return;
+  const cleanName = String(originalFileName).trim();
+  const base = cleanName.split(/[\\/]/).pop() || cleanName;
+  const parts = base.split('.');
+  if (parts.length < 2) return;
+  // Inspect final extension and any double-extension script suffixes like "photo.php.jpg"
+  const lastExt = parts[parts.length - 1]!.toLowerCase().trim();
+  if (DISALLOWED_EXTENSIONS.has(lastExt)) {
+    throw new Error('Unsupported or unsafe file extension.');
+  }
+  for (let i = 1; i < parts.length - 1; i++) {
+    const inner = parts[i]!.toLowerCase().trim();
+    if (DISALLOWED_EXTENSIONS.has(inner)) {
+      throw new Error('Unsafe double file extension detected.');
+    }
+  }
+}
+
+export function assertSafeUploadMimeType(
+  uploadType: 'ca' | 'lensation',
+  mimeType: string,
+  originalFileName?: string,
+): string {
+  assertSafeFileExtension(originalFileName);
   const clean = sanitizeMimeType(mimeType, 'application/octet-stream');
   if (DISALLOWED_UPLOAD_MIMES.has(clean) || clean.startsWith('text/')) {
     throw new Error('Unsupported or unsafe file type.');

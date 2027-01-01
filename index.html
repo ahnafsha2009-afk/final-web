@@ -2052,8 +2052,8 @@
     font-weight: 800;
     line-height: 1;
     letter-spacing: -.04em;
-    padding: 0.04em 0.06em 0.08em 0.06em;
-    margin: -0.04em 0 -0.08em -0.06em;
+    padding: 0.04em 0.12em 0.08em 0.06em;
+    margin: -0.04em -0.06em -0.08em -0.06em;
     background: linear-gradient(180deg, #ff99b0 0%, #f5cfa3 56%, #fff5eb 100%);
     -webkit-background-clip: text;
     background-clip: text;
@@ -2524,6 +2524,35 @@
     padding: 7px 13px;
   }
   .n9-card-btn.reg:hover { background: #8c1b37; border-color: #8c1b37; }
+  .n9-seg-card.reveal-soon {
+    background: linear-gradient(155deg, #fffdf8 0%, #fef6e4 100%);
+    border: 1.5px dashed rgba(180, 83, 9, .38);
+  }
+  .n9-seg-card.reveal-soon:hover {
+    border-color: rgba(180, 83, 9, .6);
+  }
+  .n9-seg-card.reveal-soon h3 {
+    color: #92400e;
+  }
+  .n9-reveal-badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid rgba(217, 119, 6, .35);
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+  }
+  .n9-card-btn.soon {
+    background: #fef3c7;
+    border-color: rgba(217, 119, 6, .35);
+    color: #92400e;
+    cursor: pointer;
+  }
+  .n9-card-btn.soon:hover { background: #fde68a; border-color: rgba(180, 83, 9, .5); }
   .n9-empty-msg {
     grid-column: 1 / -1;
     padding: 40px 20px;
@@ -2533,6 +2562,14 @@
     color: var(--n9-muted);
     font-size: 13.5px;
     background: rgba(255, 255, 255, .55);
+  }
+  .n9-sig-cs-wrap {
+    grid-column: 1 / -1;
+  }
+  .n9-sig-cs-wrap .n9-sched-cs-badge {
+    background: #fef3c7;
+    border-color: rgba(217, 119, 6, .38);
+    color: #92400e;
   }
   .n9-reg-policy-bar {
     margin-top: 20px;
@@ -2982,6 +3019,42 @@
     color: #4f3d42;
     line-height: 1.5;
   }
+  .n9-modal-tagline {
+    font-size: 13px;
+    font-weight: 700;
+    color: #7a1935;
+    letter-spacing: .01em;
+    margin: -2px 0 8px;
+  }
+  .n9-modal-detail-block {
+    border-top: 1px solid #e2d8c7;
+    padding-top: 12px;
+    margin-bottom: 14px;
+  }
+  .n9-modal-detail-block h4 {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #241016;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    margin: 0 0 7px;
+  }
+  .n9-modal-detail-block ul {
+    margin: 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 5px;
+    font-size: 12.8px;
+    color: #4f3d42;
+    line-height: 1.48;
+  }
+  .n9-modal-closing {
+    margin-top: 10px;
+    font-size: 12.8px;
+    font-style: italic;
+    color: #5d4a50;
+    line-height: 1.5;
+  }
   .n9-fee-policy-note {
     margin-top: 12px;
     padding: 9px 12px;
@@ -3225,18 +3298,24 @@
     justify-content: center;
     gap: 10px;
     text-align: left;
+    overflow: visible;
+    padding-right: 4px;
   }
   .n9-sv-nine {
+    display: inline-block;
     font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
     font-size: 74px;
     font-weight: 800;
-    line-height: .88;
-    letter-spacing: -.04em;
+    line-height: 1;
+    letter-spacing: -.02em;
+    padding: 0.04em 0.12em 0.08em 0.06em;
+    margin: -0.04em -0.08em -0.08em -0.06em;
     background: linear-gradient(180deg, #ffb4c5 0%, #f7d3a4 55%, #fff8ef 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
     filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .48));
+    overflow: visible;
   }
   .n9-sv-lines {
     font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
@@ -3246,12 +3325,37 @@
     letter-spacing: .015em;
     text-transform: uppercase;
     color: #fff;
+    text-align: left;
   }
   .n9-sv-lines span {
     background: linear-gradient(90deg, #ff9fb4, #f5cfa3);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
+  }
+  .n9-draft-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 7px 11px;
+    margin-bottom: 10px;
+    border-radius: 9px;
+    background: rgba(140, 19, 57, .07);
+    border: 1px solid rgba(140, 19, 57, .18);
+    font-size: 11.5px;
+    color: #5c1932;
+  }
+  .n9-draft-bar button {
+    border: 0;
+    background: transparent;
+    color: #8c1339;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 0;
   }
   .n9-sv-sub {
     margin: 10px auto 0;
@@ -5641,11 +5745,33 @@
     alumni: {
       kicker: 'NDOBAC Past Committees',
       heading: 'Alumni',
-      subtitle: 'Former committee leaders and trail stewards preserved session by session, from 2022\u20132023 onward.',
+      subtitle: 'Former committee leaders and trail stewards preserved session by session, from 2021\u20132022 onward.',
       allTabLabel: 'All Sessions',
       sessionKicker: 'Archive Session',
       sessionSub: 'Executive Committee & Alumni Archive',
       sessions: [
+        {
+          id: '2021-2022',
+          members: [
+            { name: 'Rafid Ahsan', role: 'President \u2022 Administration', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a_f3fe9417.jpg' },
+            { name: 'Aritrya Saha Shuvo', role: 'President \u2022 Communication & IT', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__2__210bf92d.jpg' },
+            { name: 'Zohaer Al Mahatab', role: 'President \u2022 Creative Affairs & Media', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__4__7eae5b0a.jpg' },
+            { name: 'Mohammad Shams Nur', role: 'President \u2022 Finance', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__7__821c85d5.jpg' },
+            { name: 'Mahathir Mohammad', role: 'President \u2022 Indoor Organizing', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__9__4f2da159.jpg' },
+            { name: 'Rifat Hossain Sabit', role: 'President \u2022 Outdoor Organizing', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__12__2e381708.jpg' },
+            { name: 'Mashrafe Al Hossain', role: 'President \u2022 Publication', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__15__7f47f9d0.jpg' },
+            { name: 'Aminul Islam Sezan', role: 'Vice President \u2022 Administration', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__1__fc2bc220.jpg' },
+            { name: 'Sadman Rahman Samy', role: 'Vice President \u2022 Communication & IT', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__3__abc6805e.jpg' },
+            { name: 'Samiul Alam', role: 'Vice President \u2022 Creative Affairs & Media', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__5__e017b1f9.jpg' },
+            { name: 'Mahamudul Hasan Bhuiyan', role: 'Vice President \u2022 Finance', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__8__c29569e2.jpg' },
+            { name: 'Nafiul Ferdous Aronnya', role: 'Vice President \u2022 Indoor Organizing', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__10__af4c1523.jpg' },
+            { name: 'Abid Hasan', role: 'Vice President \u2022 Outdoor Organizing', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__13__b4849c5f.jpg' },
+            { name: 'Tawfiq Maruf Aungan', role: 'Vice President \u2022 Outdoor Organizing', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__14__2adef04f.jpg' },
+            { name: 'Md. Masud Al Sarwer', role: 'Vice President \u2022 Publication', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__16__c831efbc.jpg' },
+            { name: 'Azmain Abrar Sadik', role: 'Secretary \u2022 Creative Affairs & Media', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__6__b4ced7e4.jpg' },
+            { name: 'Mahamudul Hasan Shishir', role: 'Secretary \u2022 Indoor Organizing', photo: '/assets/aistudio/Introducing_you_all_to_the_Executive_Committee_for_the_session_of_2021-22__After_more_than_one_a__11__ec6e84a3.jpg' }
+          ]
+        },
         {
           id: '2022-2023',
           members: [
@@ -5658,10 +5784,29 @@
         {
           id: '2023-2024',
           members: [
-            { name: 'Add Member Name', role: 'President', photo: '' },
-            { name: 'Add Member Name', role: 'General Secretary', photo: '' },
-            { name: 'Add Member Name', role: 'Vice President', photo: '' },
-            { name: 'Add Member Name', role: 'Treasurer', photo: '' }
+            { name: 'Tarek Nasif Ahmad', role: 'President \u2022 Administration', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__22__3b368cd9.jpg' },
+            { name: 'Jawadul Hoque Bhuiyan', role: 'President \u2022 Communication & IT', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__20__5b43ae1d.jpg' },
+            { name: 'Smaran Krishna Sarker', role: 'President \u2022 Creative Affairs & Media', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__15__c339c12e.jpg' },
+            { name: 'Raiyan Mahee', role: 'President \u2022 Finance', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__12__1ed00dfc.jpg' },
+            { name: 'Mahamudul Hasan Hamim', role: 'President \u2022 Indoor Organizing', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__9__8129223a.jpg' },
+            { name: 'Shafkat Kabir', role: 'President \u2022 Outdoor Organizing', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__6__5de032e3.jpg' },
+            { name: 'Tahsin Sayeed Shirsho', role: 'President \u2022 Public Relations', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__2__a5d6967e.jpg' },
+            { name: 'Ahmad Rabib', role: 'President \u2022 Publication', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__3__cbde233d.jpg' },
+            { name: 'Sadman Sadaf', role: 'Vice President \u2022 Administration', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__24__f81c08e0.jpg' },
+            { name: 'Md. Yakub Hossen Sabbir', role: 'Vice President \u2022 Communication & IT', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__19__d6ddffcf.jpg' },
+            { name: 'Ishtiak Ahmed', role: 'Vice President \u2022 Creative Affairs & Media', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__16__f563af01.jpg' },
+            { name: 'Sabyasachi Bhowmik', role: 'Vice President \u2022 Creative Affairs & Media', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__17__4c6846d7.jpg' },
+            { name: 'F.U. Mahir Mazumder', role: 'Vice President \u2022 Finance', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__13__6731de87.jpg' },
+            { name: 'Abdullah Adit', role: 'Vice President \u2022 Indoor Organizing', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__10__94b075f6.jpg' },
+            { name: 'Mushfiqur Raiyan', role: 'Vice President \u2022 Outdoor Organizing', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__7__7c6dfa53.jpg' },
+            { name: 'Rafid Ahmed Hridoy', role: 'Vice President \u2022 Public Relations', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__1__a7305093.jpg' },
+            { name: 'Farhat Islam Promit', role: 'Vice President \u2022 Publication', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__4__e041fb7d.jpg' },
+            { name: 'Ahmed Abrar Raiyan', role: 'Secretary \u2022 Administration', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__23__33e1b7f6.jpg' },
+            { name: 'Shohab Hossain Prince', role: 'Secretary \u2022 Finance', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__14__a7f4160a.jpg' },
+            { name: 'Adnan Hossain', role: 'Secretary \u2022 Indoor Organizing', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__11__c390eb24.jpg' },
+            { name: 'Farhan Jishan', role: 'Secretary \u2022 Outdoor Organizing', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__8__f2964698.jpg' },
+            { name: 'Nahiyan Almas Labib', role: 'Secretary \u2022 Public Relations', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re_d6f199bb.jpg' },
+            { name: 'Mazumder Riasat', role: 'Secretary \u2022 Publication', photo: '/assets/aistudio/From_rookies_trying_to_learn_and_experience_new_things_to_reaching_extraordinary_heights__Our_re__5__760eaeca.jpg' }
           ]
         },
         {
@@ -5860,9 +6005,13 @@
       countdownTag: 'BST +06',
       countdownLeft: 'Solo, Team, Slot Limited & Signature Arenas',
       countdownRight: '26 Mar 2027 \u2013 27 Mar 2027',
-      segmentsRev: 3,
+      segmentsRev: 6,
       scheduleRev: 3,
       scheduleVisible: false,
+      sigRevealRev: 1,
+      sigRevealSoonBadge: 'Reveal Soon',
+      sigRevealSoonTitle: 'Signature Event — Reveal Soon',
+      sigRevealSoonText: 'Our flagship 9th NAF Signature Event details, rules, entry fee, and registration will be revealed here soon. Stay tuned!',
       stats: [
         { val: '15', title: 'Active Segments', sub: '8 Solo \u00b7 1 Signature \u00b7 3 Team \u00b7 3 Slot Limited' },
         { val: '02', title: 'Festival Days', sub: '26\u201327 March 2027' },
@@ -5913,66 +6062,259 @@
       segments: [
         {
           id: 'pin-point-on-map', num: '01', category: 'SOLO', title: 'Pin Point on Map', fee: 200,
-          teamSize: 'Solo', prize: 'Official crests & winner certificates',
-          desc: 'Precision geography, coordinates, and Bangladesh landmark challenge.',
+          teamSize: 'Solo (Junior: 6\u20138 \u2022 Senior: 9\u201312)',
+          prize: 'Top 3 per category: Crest & Excellence Cert \u2022 All: Participation Cert',
+          tagline: 'Navigate the World Through Your Geography Skills',
+          desc: 'Precision geography challenge across cities, landmarks, and natural sites on a map.',
+          detailDesc: 'The world is immense, filled with remarkable places waiting to be identified. How strong is your command over global geography? Can you accurately locate renowned landmarks, major cities, and breathtaking natural sites on a map? Are you prepared to test your awareness like a true explorer? If these questions spark your curiosity, we warmly invite you to participate in our traditional event, \u201cPinpoint on Map.\u201d',
+          rulesHeading: 'Event Format',
           rules: [
-            'Locate rivers, peaks, heritage sites, and coordinates accurately on physical maps.',
-            'Scoring rewards proximity accuracy and speed across timed rounds.',
-            'All atlases and reference materials remain closed during active rounds.'
-          ]
+            'Participants will be presented with images of locations (cities, historical sites, or places of natural beauty) and must accurately pin their positions on a map within a specified time frame.',
+            'Points will be awarded based on accuracy of placement \u2014 the more precise your pin, the higher your score.'
+          ],
+          extraSections: [
+            {
+              heading: 'Categories',
+              items: [
+                'Junior Division: Class 6\u20138',
+                'Senior Division: Class 9\u201312'
+              ]
+            },
+            {
+              heading: 'Awards',
+              items: [
+                'Top 3 participants in each category will receive a Certificate of Excellence & Championship Crest.',
+                'All participants will be awarded a Certificate of Participation.'
+              ]
+            },
+            {
+              heading: 'Important Notes',
+              items: [
+                'The organizing committee\u2019s decision will be considered final.',
+                'Any form of malpractice will result in immediate disqualification.'
+              ]
+            }
+          ],
+          closingNote: 'Be part of this engaging exploration across the diverse landscapes of Bangladesh, where knowledge and adventure come together.'
         },
         {
           id: 'survival-saga', num: '02', category: 'SOLO', title: 'Survival Saga', fee: 200,
-          teamSize: 'Solo', prize: 'Official crests & winner certificates',
-          desc: 'Scenario-based outdoor survival strategy and calm decision-making contest.',
+          teamSize: 'Solo (Junior: 6\u20138 \u2022 Senior: 9\u201312)',
+          prize: 'Top 3 per category: Crest & Excellence Cert \u2022 All: Participation Cert',
+          tagline: 'Survive the Wilderness with Nothing but Your Instincts',
+          desc: 'Chronological jungle survival MCQ challenge where one wrong step stops your streak.',
+          detailDesc: 'Step into the shoes of a traveler lost in the jungle. Do you have what it takes to survive? With predators lurking in every corner, be careful where you step because each decision can be your last. Every choice matters, and every mistake has consequences.',
+          rulesHeading: 'Event Format',
           rules: [
-            'Analyze realistic backcountry, first-aid, weather, and resource-management scenarios.',
-            'Answers are graded on safety prioritization, practicality, and outdoor logic.',
-            'Judges may conduct a brief oral defense for top-scoring finalists.'
-          ]
+            'Participants will be given an imaginary survival scenario along with a set of questions to answer in order to survive.',
+            'The questions will primarily be in MCQ format, containing multiple correct and incorrect options.',
+            'Points will be awarded up to the last question answered correctly in chronological order. One incorrect answer means all subsequent questions will not be counted.'
+          ],
+          extraSections: [
+            {
+              heading: 'Categories',
+              items: [
+                'Junior Division: Class 6\u20138',
+                'Senior Division: Class 9\u201312'
+              ]
+            },
+            {
+              heading: 'Awards',
+              items: [
+                'Top 3 participants in each category will receive a Certificate of Excellence & Championship Crest.',
+                'All participants will be awarded a Certificate of Participation.'
+              ]
+            },
+            {
+              heading: 'Important Notes',
+              items: [
+                'The organizing committee\u2019s decision will be considered final.',
+                'Any form of malpractice will result in immediate disqualification.'
+              ]
+            }
+          ],
+          closingNote: 'Be part of this engaging exploration across the diverse landscapes of Bangladesh, where knowledge and adventure come together.'
         },
         {
           id: 'glyph-matrix', num: '03', category: 'SOLO', title: 'Glyph Matrix', fee: 200,
-          teamSize: 'Solo', prize: 'Official crests & winner certificates',
-          desc: 'Decode clues, symbols, and adventure ciphers under time pressure.',
+          teamSize: 'Solo (Junior: 6\u20138 \u2022 Senior: 9\u201312)',
+          prize: 'Top 3 per category: Crest & Excellence Cert \u2022 All: Participation Cert',
+          tagline: 'A Silent Arena of Logic Where Patterns Reveal Hidden Glyphs',
+          desc: '20-minute numerical nonogram grid puzzle \u2014 deduce filled squares to uncover the hidden glyph.',
+          detailDesc: 'Enter a silent arena of logic where numbers guide your vision and patterns emerge from emptiness. Each correct square brings you closer to revealing a hidden glyph. Precision, patience, and perception will determine who uncovers the truth within the grid.',
+          rulesHeading: 'Event Format (20 Minutes)',
           rules: [
-            'Participants solve sequential logic grids, map symbols, and cipher puzzles.',
-            'No phones or external decoding tools are permitted during the round.',
-            'Tie-breakers are decided by completion time and accuracy.'
-          ]
+            'Participants will receive a numerical grid puzzle and have 20 minutes to solve it.',
+            'Numbers beside each row and column indicate consecutive blocks of filled squares arranged in order, with at least one empty square separating blocks.',
+            'Squares not part of any block must remain blank. Participants may mark them with an X for easier deduction.',
+            'Logical deduction only. Random guessing may distort the final image.',
+            'After completion, participants must identify the hidden glyph formed by the filled squares.'
+          ],
+          extraSections: [
+            {
+              heading: 'Categories',
+              items: [
+                'Junior Division: Class 6\u20138',
+                'Senior Division: Class 9\u201312'
+              ]
+            },
+            {
+              heading: 'Awards',
+              items: [
+                'Top 3 participants in each category will receive a Certificate of Excellence & Championship Crest.',
+                'All participants will receive a Certificate of Participation.'
+              ]
+            },
+            {
+              heading: 'Important',
+              items: [
+                'The organizing committee\u2019s decision is final.',
+                'Any malpractice will result in immediate disqualification.'
+              ]
+            }
+          ],
+          closingNote: 'Step into a realm where logic unveils imagery. When the grid is solved, the truth reveals itself.'
         },
         {
           id: 'obstacle-ground', num: '04', category: 'SOLO', title: 'Obstacle Ground', fee: 300,
-          teamSize: 'Solo \u2022 Field arena', prize: 'Official crests, medals & winner certificates',
-          desc: 'High-energy campus obstacle course testing agility, balance, and grit.',
+          teamSize: 'Solo (Junior: 6\u20138 \u2022 Senior: 9\u201312)',
+          prize: 'Top 3 per category: Crest & Excellence Cert \u2022 All: Participation Cert',
+          tagline: 'Fast-Paced Solo Agility, Balance & Adaptation Course',
+          desc: 'Individual timed obstacle course testing speed, strength, balance, and split-second focus.',
+          detailDesc: 'Obstacle Ground is an event of short timespan that promises plenty of elation \u2014 this time featuring a solo edition. Test your physical and mental limits by climbing, jumping, crawling, and balancing through obstacles while keeping your speed, momentum, and focus to finish in the least amount of time.',
+          rulesHeading: 'Rules and Regulations',
           rules: [
-            'Athletic shoes and comfortable sportswear are mandatory for field safety.',
-            'Follow marshal signals strictly at every station; skipped hurdles add time penalties.',
-            'Participants must sign the campus safety check-in at the arena gate.'
+            'The event will be conducted on a hard surface.',
+            'Participants will not be allowed to play barefooted (closed athletic shoes required).',
+            'Participants are not allowed to step on the ground or restricted parts of obstacles.',
+            'Additional course-specific rules will be briefed to each participant before the event starts.'
+          ],
+          extraSections: [
+            {
+              heading: 'Categories',
+              items: [
+                'Junior: Class 6\u20138',
+                'Senior: Class 9\u201312'
+              ]
+            },
+            {
+              heading: 'Event Details',
+              items: [
+                'Individual solo event included in the Solo Events list.',
+                'Finish the obstacle ground in the least amount of time to win.'
+              ]
+            },
+            {
+              heading: 'Result & Prize Details',
+              items: [
+                'Top 3 fastest participants from each category receive a Certificate of Excellence & Crest.',
+                'All participants will receive a Certificate of Participation.'
+              ]
+            }
           ]
         },
         {
           id: 'tetris', num: '05', category: 'SOLO', title: 'Tetris', fee: 150,
-          teamSize: 'Solo \u2022 Knockout bracket', prize: 'Official crests & winner certificates',
-          desc: 'Fast-paced spatial puzzle showdown testing focus and speed.',
+          teamSize: 'Solo (Junior: 6\u20138 \u2022 Senior: 9\u201312)',
+          prize: 'Top 3 per category: Crest & Excellence Cert \u2022 All: Participation Cert',
+          tagline: 'Recognize the Shape. Decode the Alignment. Master the Fall.',
+          desc: '20-minute spatial word-grid puzzle using tetromino pieces to form 10 horizontal words.',
+          detailDesc: 'Inspired by Tetris, this challenge transforms a simple grid into a test of perception, spatial reasoning, and pattern mastery. Scattered letters hide a structured design \u2014 your task is to reconstruct it by placing every given piece into the grid to form 10 meaningful horizontal words (left \u2192 right) within 20 minutes.',
+          rulesHeading: 'Rules',
           rules: [
-            'Single-elimination timed bracket played on standardized setups.',
-            'Highest score or longest survival advances to the next round.',
-            'Participants must report 10 minutes prior to their scheduled heat.'
-          ]
+            'Use every shape exactly once.',
+            'No overlap; do not cover printed letters on the grid.',
+            'Rotation (clockwise) is allowed.',
+            'Letters must combine accurately with existing grid letters.',
+            'Ensure horizontal words are solid, meaningful, and readable (left \u2192 right).',
+            'Vertical placements must logically fit across rows.'
+          ],
+          extraSections: [
+            {
+              heading: 'Categories & Format',
+              items: [
+                'Junior Division: Class 6\u20138',
+                'Senior Division: Class 9\u201312',
+                'Format (20 minutes): Place all given alphabetical tetromino pieces into the grid to form 10 meaningful horizontal words.'
+              ]
+            },
+            {
+              heading: 'Awards',
+              items: [
+                'Top 3 (each category): Certificate of Excellence + Championship Crest.',
+                'All participants: Certificate of Participation.'
+              ]
+            },
+            {
+              heading: 'Important',
+              items: [
+                'Committee decisions are final.',
+                'Malpractice will result in immediate disqualification.'
+              ]
+            }
+          ],
+          closingNote: 'Recognize the shape. Decode the alignment. Master the fall.'
         },
         {
           id: 'lensation', num: '06', category: 'SOLO', title: 'Lensation', fee: 200,
-          teamSize: 'Solo \u2022 Digital submission', prize: 'Official crests, certificates & exhibition honors',
-          desc: 'National nature & adventure photography contest. Register first \u2014 once approved, upload your entry and compete in the campus exhibition.',
+          teamSize: 'Solo (Junior: 6\u201310 \u2022 Senior: 11\u201312 & HSC-25)',
+          prize: 'Top 3/category: Crest, Excellence Cert & Frame \u2022 All: Cert & Frame',
+          tagline: 'Define Your Inner Self Through Still Images',
+          desc: 'Photography contest across 7 themes \u2014 Digital Camera & Mobile categories (max 5 photos).',
+          detailDesc: 'Photography enables you to define your inner self through still images. A picture may transport you to another world and tell a tale that words can never. Different aspects of the complicated reality we live in are defined by the various forms of photography. We are excited to introduce \u201cLensation,\u201d our premier event, for those who enjoy expressing themselves through photography!',
+          rulesHeading: 'Rules and Regulations',
           rules: [
-            'Submit original nature, landscape, or adventure photographs taken by the participant.',
-            'Basic exposure and color correction are permitted; composite edits are disallowed.',
-            'Shortlisted photos will be exhibited during Day 2 at Notre Dame College.'
+            'One participant can submit a maximum of 5 photos.',
+            'Images collected from the internet or copyrighted by someone other than the entrant cannot be submitted.',
+            'Original images must be between 3 MB and 8 MB in size (selected images will be printed and exhibited).',
+            'Photo height must be at least 3000 pixels (applicable only for Category A: Digital Camera).',
+            'Only JPG or JPEG formats are acceptable.',
+            'Borders or watermarks of any kind are not acceptable.',
+            'Black & white (B/W) photos are acceptable.',
+            'Using AI generation or AI filters is strictly prohibited.',
+            'Submission procedure and deadline will be provided later on.'
+          ],
+          extraSections: [
+            {
+              heading: 'Themes',
+              items: [
+                'Nature & Wildlife Photography',
+                'Lifestyle Photography',
+                'Street Photography',
+                'Travel Photography',
+                'Black & White Photography',
+                'Sports Photography',
+                'Plane Spotting'
+              ]
+            },
+            {
+              heading: 'Categories',
+              items: [
+                'Junior (Class 6\u201310) \u2014 A. Digital Camera Photography | B. Mobile Photography',
+                'Senior (Class 11\u201312, incl. HSC Batch-25) \u2014 A. Digital Camera Photography | B. Mobile Photography'
+              ]
+            },
+            {
+              heading: 'Judging Criteria',
+              items: [
+                'Judged by renowned photographers (judge lineup to be announced soon) on:',
+                'Creativity expressed',
+                'Originality',
+                'Photographic ability'
+              ]
+            },
+            {
+              heading: 'Prize Details',
+              items: [
+                'For each category, winners (1st, 2nd & 3rd) receive a crest, Certificate of Excellence, and frame.',
+                'All participants receive a Certificate of Participation and photo frame(s).'
+              ]
+            }
           ]
         },
         {
           id: 'operation-la-signora', num: '07', category: 'SIGNATURE', title: 'Operation: La Signora', fee: 300,
+          revealSoon: true,
           teamSize: 'Signature Flagship Event', prize: 'Signature trophy, official crests & grand honors',
           desc: 'The 9th NAF flagship adventure mission combining mystery, trail navigation, tactical problem-solving, and high-stakes field challenges.',
           rules: [
@@ -5983,22 +6325,75 @@
         },
         {
           id: 'bingo', num: '08', category: 'TEAM', title: 'Bingo', fee: 300,
-          teamSize: '3 people per team', prize: 'Official crests & festival prizes',
-          desc: 'Lively 3-member team edition of the festival classic with adventure-themed twists and rapid rounds.',
+          teamSize: '3 players per team (Combined: Junior + Senior)',
+          prize: 'Top 3 teams: Crest & Excellence Cert \u2022 All: Participation Cert',
+          tagline: 'Flagship Campus Photo Treasure Hunt \u2022 Team of Three',
+          desc: 'Fast-paced trio treasure hunt across Notre Dame College \u2014 find, photograph, and shout \u201cBINGO!\u201d',
+          detailDesc: 'Get ready for one of the flagship events of the 9th National Adventure Festival \u2014 Bingo, an exhilarating treasure hunt set across the vibrant campus of Notre Dame College. Teams receive a template listing specific objects hidden around the college premises, race against time to capture photographic proof, and declare \u201cBINGO!\u201d upon completing their list.',
+          rulesHeading: 'Competition Format',
           rules: [
-            'Each team consists of 3 participants competing together on official numbered festival cards.',
-            'Call \u201cNDOBAC\u201d clearly upon completing the announced pattern to claim verification.',
-            'Multiple rapid bonus rounds will be hosted across the festival schedule.'
-          ]
+            'Each team receives a template of listed objects hidden around the campus.',
+            'Within a fixed time limit, teams must find and photograph as many items as possible.',
+            'Upon return, photos will be verified and items marked off by officials.',
+            'The team that finds all \u2014 or the highest number of \u2014 objects in the shortest time wins.',
+            'Juniors and seniors may compete together in the same team (Combined category).'
+          ],
+          extraSections: [
+            {
+              heading: 'Category & Team Type',
+              items: [
+                'Eligible Category: Combined (Junior + Senior)',
+                'Event Type: Trio (Team of Three)'
+              ]
+            },
+            {
+              heading: 'Awards',
+              items: [
+                'Top three teams: Certificate of Excellence & Crests.',
+                'All participants: Certificate of Participation.'
+              ]
+            }
+          ],
+          closingNote: 'Strategize wisely, move swiftly, and prepare to uncover the hidden treasures of Notre Dame College!'
         },
         {
           id: 'tic-tac-toe', num: '09', category: 'TEAM', title: 'Tic Tac Toe', fee: 300,
-          teamSize: '3 people per team', prize: 'Official crests & winner certificates',
-          desc: 'Dynamic 3-member relay strategy duel on the giant field grid.',
+          teamSize: '3 players per team (Cross-institutional allowed)',
+          prize: 'Top 2 teams/category: Crest & Excellence Cert \u2022 All: Participation Cert',
+          tagline: 'High-Energy Relay Strategy Duel \u2022 Separate Boys & Girls Matches',
+          desc: 'Sprint, tag, and place cones on the 3\u00d73 field grid \u2014 align 3 first to win!',
+          detailDesc: 'Step beyond the ordinary and dive into a high-energy twist on a classic! No paper. No pens. Just sprinting, tagging, and tactical cone placement where precision, coordination, and quick thinking dominate the 3\u00d73 grid. Separate matches are held for boys and girls.',
+          rulesHeading: 'Gameplay Highlights & Rules',
           rules: [
-            'Teams of 3 sprint in relay order to place or reposition markers on the field grid.',
-            'Standard three-in-a-row win rules apply under rapid relay timing.',
-            'Referee calls on line touches and turn order are final.'
+            'Teams line up behind the starting point.',
+            'On signal, players sprint to place a cone on the 3\u00d73 grid.',
+            'Run back and tag the next teammate before they can sprint.',
+            'First team to align 3 cones (horizontal, vertical, or diagonal) wins.',
+            'No moving cones once placed.',
+            'Cones must stay fully inside the square.'
+          ],
+          extraSections: [
+            {
+              heading: 'Categories & Team Format',
+              items: [
+                'Boys: Classes 6\u201312 (separate matches)',
+                'Girls: Classes 6\u201312 (separate matches)',
+                '3 players per team \u2022 Cross-institutional teams allowed.'
+              ]
+            },
+            {
+              heading: 'Prizes',
+              items: [
+                'Top 2 teams per category: Certificate of Excellence + Crest.',
+                'All participants: Certificate of Participation.'
+              ]
+            },
+            {
+              heading: 'Note',
+              items: [
+                'Decisions of organizers are final. Rules may be adjusted for fairness, and disputes with judges may incur penalties.'
+              ]
+            }
           ]
         },
         {
@@ -6013,23 +6408,106 @@
         },
         {
           id: 'blitzball', num: '11', category: 'SLOT LIMITED', title: 'Blitzball', fee: 400,
-          teamSize: '4 people per team', prize: 'Official crests, medals & winner certificates',
-          desc: 'Slot-limited high-tempo 4-player outdoor field arena showdown.',
+          teamSize: '4 players per team (3 Goal Scorers, 1 Catcher)',
+          prize: 'Top 3 teams: Crest & Excellence Cert \u2022 All: Participation Cert',
+          tagline: 'Limited Team Slots \u2022 1v1 Knockout Tournament',
+          desc: 'Slot-limited 1v1 knockout tournament for 4-player teams (3 goal scorers & 1 catcher).',
+          detailDesc: 'Fast-paced 1v1 knockout tournament with limited team slots. Each team consists of 4 players: 3 goal scorers moving throughout the court and 1 stationary catcher positioned inside a small designated zone at the far end of the opponent\u2019s court.',
+          rulesHeading: 'Rules and Regulations',
           rules: [
-            'Limited team slots \u2014 teams of 4 compete in knock-out arena fixtures.',
-            'Strict sportsmanship and marshal whistle rules apply throughout matches.',
-            'Report in athletic attire with your NAF pass 15 minutes before kickoff.'
+            'A goal scorer must remain completely stationary while holding the ball; no walking or running is permitted.',
+            'Teammates without the ball may move freely to receive a pass.',
+            'A player cannot hold the ball for more than 10 seconds.',
+            'Defenders are strictly prohibited from snatching the ball directly from an opponent\u2019s hands.',
+            'Defensive players may only gain possession by intercepting the ball while it is in mid-air.',
+            'Any form of physical contact, tackling, or aggressive bumping is strictly prohibited.',
+            'Catchers are strictly prohibited from stepping out of their zone; any catch made while touching the boundary line or the floor outside does not count as a goal.',
+            'No player can enter the restricted \u201cNo Man\u2019s Land\u201d zone at the end of each court.'
+          ],
+          extraSections: [
+            {
+              heading: 'Competition & Team Format',
+              items: [
+                'Competition Format: 1v1 knockout tournament.',
+                'Team Format: 4 players \u2014 3 goal scorers and 1 catcher.'
+              ]
+            },
+            {
+              heading: 'Positioning',
+              items: [
+                'Goal Scorers: Move throughout the court, excluding the restricted \u201cNo Man\u2019s Land\u201d zone that remains off-limits to everyone.',
+                'Catchers: Remain stationary within a small designated zone at the far end of the opponent\u2019s court.'
+              ]
+            },
+            {
+              heading: 'Player Roles',
+              items: [
+                'Offense: When in possession, goal scorers pass among themselves to create an opening and attempt a throw to their catcher.',
+                'Defense: When possession is lost, goal scorers act as defenders to intercept opponent passes or scoring attempts.',
+                'Catching: The catcher stays inside their designated zone and acts as the target for their teammates\u2019 throws.'
+              ]
+            },
+            {
+              heading: 'Scoring & Victory Conditions',
+              items: [
+                'A goal is scored only when the catcher successfully catches the ball thrown by a teammate while remaining inside their zone.',
+                'The first team to score three goals wins the match, or the team with the highest score after five minutes of play is declared the winner.'
+              ]
+            },
+            {
+              heading: 'Rule Violations',
+              items: [
+                'Any breach of the rules will be declared a foul, resulting in an immediate turnover of possession to the opposing team.'
+              ]
+            },
+            {
+              heading: 'Awards',
+              items: [
+                'Top 3 teams: Certificate of Excellence & Crests.',
+                'All participants: Certificate of Participation.'
+              ]
+            }
           ]
         },
         {
           id: 'pacman', num: '12', category: 'SLOT LIMITED', title: 'Pacman', fee: 150,
-          teamSize: 'Solo', prize: 'Official crests & winner certificates',
-          desc: 'Slot-limited live-action / arcade maze chase challenge testing reflexes and route timing.',
+          teamSize: 'Solo (Junior: 6\u20138 \u2022 Senior: 9\u201312)',
+          prize: 'Winners & Runners-up: Crest & Cert \u2022 All: Participation Cert',
+          tagline: 'Real-Life Maze Chase \u2022 Limited Solo Slots',
+          desc: 'Live-action labyrinth challenge: collect objects, grab power-ups, and outrun two ghosts!',
+          detailDesc: 'Organized by the Notre Dame Outward Bound Adventure Club, Pacman transforms the iconic arcade classic into an immersive physical challenge. Navigate a dynamic labyrinth, collect designated objects, grab power-ups, and strategically evade two pursuing ghosts.',
+          rulesHeading: 'Event Format & Rules',
           rules: [
-            'Limited solo slots \u2014 entries are confirmed on a first-verified basis.',
-            'Solo participants compete in timed maze runs following official arena boundaries.',
-            'Highest score or fastest clean clear advances through the bracket.'
-          ]
+            'Participants must complete the maze within a limited time.',
+            'Designated objects must be collected during navigation.',
+            'Contact with a ghost results in immediate elimination.',
+            'Power-ups will be placed inside the maze; collecting one grants temporary ability to eliminate ghosts.',
+            'The participant who collects all required objects in the shortest time will be declared the winner.'
+          ],
+          extraSections: [
+            {
+              heading: 'Categories',
+              items: [
+                'Junior: Classes 6\u20138',
+                'Senior: Classes 9\u201312'
+              ]
+            },
+            {
+              heading: 'Awards',
+              items: [
+                'Winners and Runners-up (each category): Crest of Excellence & Certificate.',
+                'All participants: Participation Certificate.'
+              ]
+            },
+            {
+              heading: 'Important Notice',
+              items: [
+                'The organizing authority reserves the right to amend rules if necessary.',
+                'All official decisions are final. Any misconduct or disputes with authorities may result in penalties.'
+              ]
+            }
+          ],
+          closingNote: 'Prepare to enter the maze. Prepare to outrun the ghosts. Prepare to conquer.'
         },
         {
           id: 'hidden-object', num: '13', category: 'SOLO', title: 'Hidden Object', fee: 200,
@@ -7122,6 +7600,24 @@
     const d = STATE.naf9 || DEFAULT_STATE.naf9;
     const seg = d.segments.find(s => s.id === segId);
     if (!seg) return;
+    if (seg.revealSoon === true) {
+      const rsBadge = (d.sigRevealSoonBadge !== undefined && String(d.sigRevealSoonBadge).trim()) ? String(d.sigRevealSoonBadge).trim() : 'Reveal Soon';
+      const rsTitle = (d.sigRevealSoonTitle !== undefined && String(d.sigRevealSoonTitle).trim()) ? String(d.sigRevealSoonTitle).trim() : 'Signature Event \u2014 Reveal Soon';
+      const rsText = (d.sigRevealSoonText !== undefined && String(d.sigRevealSoonText).trim()) ? String(d.sigRevealSoonText).trim() : 'Our flagship 9th NAF Signature Event details, rules, entry fee, and registration will be revealed here soon. Stay tuned!';
+      openN9Modal(`
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <span class="n9-seg-cat${segCatClass(seg.category)}">${esc(segCatLabel(seg.category))}</span>
+          <span class="n9-reveal-badge">${esc(rsBadge)}</span>
+        </div>
+        <h3>${esc(rsTitle)}</h3>
+        <p class="n9-modal-desc">${esc(rsText)}</p>
+        <div class="n9-modal-foot">
+          <button type="button" class="n9-btn dark" id="n9-det-close">Got It</button>
+        </div>
+      `);
+      document.getElementById('n9-det-close')?.addEventListener('click', closeN9Modal);
+      return;
+    }
     const feeLbl = d.detFeeLabel || 'Entry Fee';
     const teamLbl = d.detTeamLabel || 'Team Size';
     const prizeLbl = d.detPrizeLabel || 'Prize';
@@ -7130,10 +7626,18 @@
     const rulesHeading = (seg.rulesHeading && String(seg.rulesHeading).trim()) || d.detRulesHeading || 'Rules & Guidelines';
     const closeLbl = d.detCloseLabel || 'Close';
     const regLbl = d.detRegisterLabel || 'Register Now \u2192';
+    const extraHtml = (Array.isArray(seg.extraSections) ? seg.extraSections : [])
+      .filter(sec => sec && sec.heading && Array.isArray(sec.items) && sec.items.length)
+      .map(sec => `
+        <div class="n9-modal-detail-block">
+          <h4>${esc(sec.heading)}</h4>
+          <ul>${sec.items.map(item => `<li>${esc(item)}</li>`).join('')}</ul>
+        </div>`).join('');
     openN9Modal(`
       <span class="n9-seg-cat${segCatClass(seg.category)}">${esc(segCatLabel(seg.category))}</span>
       <h3>${esc(seg.title)}</h3>
-      <p class="n9-modal-desc">${esc(seg.desc)}</p>
+      ${seg.tagline ? `<div class="n9-modal-tagline">${esc(seg.tagline)}</div>` : ''}
+      <p class="n9-modal-desc">${esc(seg.detailDesc || seg.desc)}</p>
       <div class="n9-spec-grid">
         <div class="n9-spec"><small>${esc(feeLbl)}</small><strong>${formatTk(seg.fee)}</strong></div>
         <div class="n9-spec"><small>${esc(teamLbl)}</small><strong>${esc(seg.teamSize)}</strong></div>
@@ -7143,6 +7647,8 @@
       <div class="n9-rules">
         <h4>${esc(rulesHeading)}</h4>
         <ul>${(seg.rules || []).map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+        ${extraHtml ? `<div style="margin-top:12px">${extraHtml}</div>` : ''}
+        ${seg.closingNote ? `<p class="n9-modal-closing">${esc(seg.closingNote)}</p>` : ''}
         ${Number(seg.fee) > 0 ? `<div class="n9-fee-policy-note"><strong>Non-Refundable Fee:</strong> Once registered, the entry fee is strictly non-refundable and non-transferable under any circumstances.</div>` : ''}
       </div>
       <div class="n9-modal-foot">
@@ -7346,9 +7852,107 @@
     return true;
   }
 
+  function attachN9FormDraft(form, storageKey, onAfterRestore) {
+    if (!form || !storageKey) return { clear: () => {} };
+    const getControls = () => Array.from(form.querySelectorAll('input, textarea, select')).filter(el => {
+      if (!el || el.disabled || el.readOnly) return false;
+      const t = String(el.type || '').toLowerCase();
+      if (t === 'password' || t === 'file' || t === 'submit' || t === 'button' || t === 'hidden') return false;
+      if (el.name === 'segmentId' || el.id === 'n9-seg-sel') return false;
+      return Boolean(el.name || el.id || el.dataset.caQid);
+    });
+    const keyFor = (el) => el.dataset.caQid ? `cq:${el.dataset.caQid}` : (el.name ? `n:${el.name}` : `id:${el.id}`);
+    const clear = () => {
+      try { localStorage.removeItem(storageKey); } catch (_) {}
+      const bar = form.querySelector('.n9-draft-bar');
+      if (bar) bar.remove();
+    };
+    const save = () => {
+      const data = {};
+      let hasAny = false;
+      for (const el of getControls()) {
+        const k = keyFor(el);
+        const t = String(el.type || '').toLowerCase();
+        if (t === 'checkbox' || t === 'radio') {
+          if (el.checked) { data[k] = true; hasAny = true; }
+        } else {
+          const val = String(el.value || '');
+          if (val.trim()) { data[k] = val; hasAny = true; }
+        }
+      }
+      try {
+        if (hasAny) localStorage.setItem(storageKey, JSON.stringify({ v: 1, t: Date.now(), d: data }));
+        else localStorage.removeItem(storageKey);
+      } catch (_) {}
+    };
+    let saveTimer = null;
+    const scheduleSave = () => {
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(save, 220);
+    };
+    let restored = false;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const d = parsed && typeof parsed.d === 'object' ? parsed.d : null;
+        if (d) {
+          for (const el of getControls()) {
+            const k = keyFor(el);
+            if (!(k in d)) continue;
+            const t = String(el.type || '').toLowerCase();
+            if (t === 'checkbox' || t === 'radio') {
+              el.checked = Boolean(d[k]);
+              restored = true;
+            } else if (typeof d[k] === 'string' && d[k].length) {
+              if (el.tagName === 'SELECT') {
+                const ok = Array.from(el.options).some(opt => opt.value === d[k]);
+                if (ok) { el.value = d[k]; restored = true; }
+              } else {
+                el.value = d[k];
+                restored = true;
+              }
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    if (restored) {
+      if (typeof onAfterRestore === 'function') {
+        try { onAfterRestore(); } catch (_) {}
+      }
+      const bar = document.createElement('div');
+      bar.className = 'n9-draft-bar';
+      bar.innerHTML = '<span>Saved draft restored automatically.</span><button type="button">Clear draft</button>';
+      bar.querySelector('button')?.addEventListener('click', () => {
+        clear();
+        for (const el of getControls()) {
+          const t = String(el.type || '').toLowerCase();
+          if (t === 'checkbox' || t === 'radio') el.checked = false;
+          else if (el.tagName === 'SELECT') el.selectedIndex = 0;
+          else el.value = '';
+        }
+        if (typeof onAfterRestore === 'function') {
+          try { onAfterRestore(); } catch (_) {}
+        }
+      });
+      form.prepend(bar);
+    }
+    form.addEventListener('input', scheduleSave);
+    form.addEventListener('change', scheduleSave);
+    return { clear, save };
+  }
+
   async function openN9RegisterModal(segId) {
     const d = STATE.naf9 || DEFAULT_STATE.naf9;
-    const seg = d.segments.find(s => s.id === segId) || d.segments[0];
+    const openSegs = d.segments.filter(s => s && s.revealSoon !== true);
+    const requestedSeg = d.segments.find(s => s.id === segId);
+    if (requestedSeg && requestedSeg.revealSoon === true) {
+      openN9SegmentDetails(requestedSeg.id);
+      return;
+    }
+    const seg = requestedSeg || openSegs[0] || d.segments[0];
+    if (!seg || seg.revealSoon === true) return;
     const user = currentAccessUser || (window.NDOBAC_AUTH && window.NDOBAC_AUTH.getCurrentUser());
 
     const buildSegPosterExtra = (s) => `
@@ -7383,13 +7987,7 @@
               <img src="/assets/opt/naf9-shield-140w.webp" width="140" height="162" decoding="async" alt="9th NAF">
             </div>
             <h3 class="n9-sp-title">${authMode === 'signup' ? 'Create an account' : 'Sign in to Register'}</h3>
-            <p class="n9-sp-sub">${authMode === 'signup' ? 'Register quickly for ' + esc(seg.title) + ' and keep your QR ticket private.' : 'Welcome back! Sign in to continue registering for ' + esc(seg.title) + '.'}</p>
-            <button type="button" class="n9-sp-google" id="n9-au-google">${N9_GOOGLE_G_SVG}<span>${authMode === 'signup' ? 'Create account with Google' : 'Continue with Google'}</span></button>
-            <button type="button" class="n9-sp-fb" id="n9-au-fb">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.77-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12z"/></svg>
-              <span>Continue with Facebook</span>
-            </button>
-            <div class="n9-sp-or">Or</div>
+            <p class="n9-sp-sub">${authMode === 'signup' ? 'Register with your email and password or Google account for ' + esc(seg.title) + '.' : 'Welcome back! Sign in with your email and password or Google account for ' + esc(seg.title) + '.'}</p>
             <form id="n9-auth-form">
               <div class="n9-sp-field"><label>Email Address</label><input id="n9-au-email" type="email" required placeholder="Enter your email address"></div>
               ${authMode === 'signup' ? `<div class="n9-sp-field"><label>Full Name</label><input id="n9-au-name" required placeholder="Enter your full name"></div>` : ''}
@@ -7403,6 +8001,12 @@
               <div id="n9-au-err" class="n9-sp-err"></div>
               <button type="submit" class="n9-sp-primary" id="n9-au-submit">${authMode === 'signin' ? 'Sign In' : 'Create an account'}</button>
             </form>
+            <div class="n9-sp-or">Or</div>
+            <button type="button" class="n9-sp-google" id="n9-au-google">${N9_GOOGLE_G_SVG}<span>${authMode === 'signup' ? 'Sign in with Google' : 'Sign in with Google'}</span></button>
+            <button type="button" class="n9-sp-fb" id="n9-au-fb">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.77-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12z"/></svg>
+              <span>Continue with Facebook</span>
+            </button>
             <div class="n9-sp-switch">
               ${authMode === 'signup'
                 ? 'Already have an account? <button type="button" id="n9-tab-si">Sign in</button>'
@@ -7508,13 +8112,56 @@
             <div class="n9-sp-field full" style="margin-bottom:2px">
               <label>Segment</label>
               <select name="segmentId" id="n9-seg-sel">
-                ${d.segments.map(s => `<option value="${esc(s.id)}"${s.id === seg.id ? ' selected' : ''}>${esc(s.num)} \u2014 ${esc(s.title)} (${formatTk(s.fee)})</option>`).join('')}
+                ${d.segments.filter(s => s && s.revealSoon !== true).map(s => `<option value="${esc(s.id)}"${s.id === seg.id ? ' selected' : ''}>${esc(s.num)} \u2014 ${esc(s.title)} (${formatTk(s.fee)})</option>`).join('')}
               </select>
             </div>
             <div class="n9-sp-field" style="margin-bottom:2px"><label>Full Name *</label><input name="name" required value="${esc(user.displayName || '')}" placeholder="Your full name"></div>
             <div class="n9-sp-field" style="margin-bottom:2px"><label>Institution *</label><input name="institution" required placeholder="School / College"></div>
-            <div class="n9-sp-field" style="margin-bottom:2px"><label>Class / Batch *</label><input name="classBatch" required placeholder="e.g. HSC-27"></div>
+            <div class="n9-sp-field" style="margin-bottom:2px">
+              <label>Class / Batch *</label>
+              <select name="classBatch" id="n9-class-sel" required>
+                <option value="">Select your class / batch…</option>
+                <option value="Class 6">Class 6</option>
+                <option value="Class 7">Class 7</option>
+                <option value="Class 8">Class 8</option>
+                <option value="Class 9">Class 9</option>
+                <option value="Class 10">Class 10</option>
+                <option value="Class 11">Class 11</option>
+                <option value="Class 12">Class 12</option>
+                <option value="SSC-25">SSC-25</option>
+                <option value="SSC-26">SSC-26</option>
+                <option value="SSC-27">SSC-27</option>
+                <option value="HSC-25">HSC-25</option>
+                <option value="HSC-26">HSC-26</option>
+                <option value="HSC-27">HSC-27</option>
+                <option value="HSC-28">HSC-28</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
             <div class="n9-sp-field" style="margin-bottom:2px"><label>Phone Number *</label><input name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="01712345678"></div>
+            <div class="n9-sp-field full" id="n9-div-wrap" hidden style="margin-bottom:2px">
+              <label id="n9-div-lbl">Auto-Assigned Category / Division</label>
+              <div id="n9-div-auto-box" style="padding:10px 12px;border-radius:8px;background:rgba(244,199,106,.09);border:1px solid rgba(244,199,106,.32);color:#fde68a;font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span id="n9-div-auto-text">Select your Class / Batch above to auto-assign</span>
+                <span id="n9-div-auto-tag" style="font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:rgba(244,199,106,.18);color:#fef3c7;white-space:nowrap">AUTO</span>
+              </div>
+              <div id="n9-subcat-wrap" hidden style="margin-top:8px">
+                <label>Photography Category *</label>
+                <select name="subCategory" id="n9-subcat-sel">
+                  <option value="">Select Digital Camera or Mobile…</option>
+                  <option value="A">A. Digital Camera Photography</option>
+                  <option value="B">B. Mobile Photography</option>
+                </select>
+              </div>
+              <div id="n9-gender-wrap" hidden style="margin-top:8px">
+                <label>Match Category *</label>
+                <select name="gender" id="n9-gender-sel">
+                  <option value="">Select Boys or Girls…</option>
+                  <option value="Boys">Boys (Classes 6–12)</option>
+                  <option value="Girls">Girls (Classes 6–12)</option>
+                </select>
+              </div>
+            </div>
             <div class="n9-sp-field" style="margin-bottom:2px">
               <label>Payment Method</label>
               <select name="method" id="n9-method-sel">
@@ -7536,10 +8183,15 @@
             <div class="n9-sp-field" style="margin-bottom:2px"><label>Team Members (optional)</label><input name="team" placeholder="If pair or team"></div>
             <div class="n9-sp-field" style="margin-bottom:2px">
               <label>CA Referral Code (optional)</label>
-              <input name="caReferralCode" id="n9-ca-ref-inp" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="48"
-                placeholder="e.g. NDC-2027-XXXX (optional)"
-                style="font-family:ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase">
-              <div id="n9-ca-ref-hint" style="font-size:11px;color:#9a9aa2;margin-top:3px;line-height:1.35">Optional: Enter your Campus Ambassador referral code.</div>
+              <div style="display:flex;gap:8px;align-items:stretch">
+                <input name="caReferralCode" id="n9-ca-ref-inp" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="48"
+                  placeholder="e.g. NDC-2027-XXXX (optional)"
+                  style="flex:1;min-width:0;font-family:ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase">
+                <button type="button" id="n9-ca-verify-btn"
+                  style="flex-shrink:0;min-width:86px;padding:0 18px;border-radius:10px;border:1px solid #580923;background:linear-gradient(135deg,#8c1339 0%,#580923 100%);color:#ffffff;font:inherit;font-size:12.5px;font-weight:700;letter-spacing:.02em;cursor:pointer;white-space:nowrap;box-shadow:0 4px 12px rgba(114,15,47,.25);transition:filter .15s,background .15s,border-color .15s">Verify</button>
+              </div>
+              <div id="n9-ca-ref-status" style="font-size:11.5px;margin-top:5px;padding:6px 10px;border-radius:8px;line-height:1.35;display:none"></div>
+              <div id="n9-ca-ref-hint" style="font-size:11px;color:#6e5c63;margin-top:3px;line-height:1.35">Optional: Enter your Campus Ambassador referral code and click Verify.</div>
             </div>
             <div class="n9-sp-field" style="margin-bottom:2px">
               <label>Club Member Reference (optional)</label>
@@ -7564,6 +8216,16 @@
     );
 
     const segSel = document.getElementById('n9-seg-sel');
+    const classSel = document.getElementById('n9-class-sel');
+    const divWrap = document.getElementById('n9-div-wrap');
+    const divLbl = document.getElementById('n9-div-lbl');
+    const divAutoBox = document.getElementById('n9-div-auto-box');
+    const divAutoText = document.getElementById('n9-div-auto-text');
+    const divAutoTag = document.getElementById('n9-div-auto-tag');
+    const subcatWrap = document.getElementById('n9-subcat-wrap');
+    const subcatSel = document.getElementById('n9-subcat-sel');
+    const genderWrap = document.getElementById('n9-gender-wrap');
+    const genderSel = document.getElementById('n9-gender-sel');
     const methodSel = document.getElementById('n9-method-sel');
     const senderInp = document.getElementById('n9-sender-inp');
     const senderLbl = document.getElementById('n9-sender-lbl');
@@ -7574,6 +8236,97 @@
 
     const getChosenSeg = () => d.segments.find(s => s.id === segSel.value) || seg;
     const getChosenMethod = () => findPayMethod(methodSel.value, methods);
+
+    const getClientDivisionRule = (s) => {
+      const id = String(s?.id || '').toLowerCase().trim();
+      const title = String(s?.title || '').toLowerCase().trim();
+      if (id === 'lensation' || title === 'lensation') return 'lensation';
+      if (id === 'bingo' || title === 'bingo') return 'combined';
+      if (id === 'tic-tac-toe' || title === 'tic tac toe' || title === 'tic-tac-toe') return 'gender';
+      if (['pin-point-on-map', 'survival-saga', 'glyph-matrix', 'obstacle-ground', 'tetris', 'pacman'].includes(id)
+        || ['pin point on map', 'pinpoint on map', 'survival saga', 'glyph matrix', 'obstacle ground', 'tetris', 'pacman'].includes(title)) {
+        return 'std';
+      }
+      return 'none';
+    };
+
+    const parseClientClassGrade = (raw) => {
+      const s = String(raw || '').trim().toLowerCase();
+      if (!s) return null;
+      if (/\bhsc\b/.test(s)) return 12;
+      if (/\bssc\b/.test(s)) return 10;
+      const m = s.match(/\b(1[0-2]|[6-9])\b/);
+      return m ? Number(m[1]) : null;
+    };
+
+    const syncDivisionUI = () => {
+      const chosenSeg = getChosenSeg();
+      const rule = getClientDivisionRule(chosenSeg);
+      const grade = parseClientClassGrade(classSel ? classSel.value : '');
+      if (!divWrap) return;
+
+      if (rule === 'none') {
+        divWrap.hidden = true;
+        if (subcatWrap) subcatWrap.hidden = true;
+        if (genderWrap) genderWrap.hidden = true;
+        if (subcatSel) subcatSel.required = false;
+        if (genderSel) genderSel.required = false;
+        return;
+      }
+      divWrap.hidden = false;
+      if (subcatWrap) subcatWrap.hidden = rule !== 'lensation';
+      if (genderWrap) genderWrap.hidden = rule !== 'gender';
+      if (subcatSel) subcatSel.required = rule === 'lensation';
+      if (genderSel) genderSel.required = rule === 'gender';
+
+      if (rule === 'combined') {
+        if (divLbl) divLbl.textContent = 'Category / Division (Auto-Assigned)';
+        if (divAutoText) divAutoText.textContent = 'Combined (Junior + Senior)';
+        if (divAutoTag) divAutoTag.textContent = 'AUTO';
+        if (divAutoBox) divAutoBox.style.borderColor = 'rgba(110,231,183,.42)';
+        return;
+      }
+
+      if (rule === 'gender') {
+        const gv = genderSel ? genderSel.value : '';
+        if (divLbl) divLbl.textContent = 'Match Category (Separate Boys & Girls)';
+        if (divAutoText) divAutoText.textContent = gv === 'Boys' ? 'Boys (Classes 6\u201312)' : gv === 'Girls' ? 'Girls (Classes 6\u201312)' : 'Choose Boys or Girls below';
+        if (divAutoTag) divAutoTag.textContent = gv ? 'SELECTED' : 'REQUIRED';
+        if (divAutoBox) divAutoBox.style.borderColor = gv ? 'rgba(110,231,183,.42)' : 'rgba(244,199,106,.35)';
+        return;
+      }
+
+      if (rule === 'std') {
+        if (divLbl) divLbl.textContent = 'Category / Division (Auto-Assigned by Class)';
+        if (grade === null) {
+          if (divAutoText) divAutoText.textContent = 'Select Class 6\u201312 or HSC/SSC batch above to auto-assign';
+          if (divAutoTag) divAutoTag.textContent = 'AUTO';
+          if (divAutoBox) divAutoBox.style.borderColor = 'rgba(244,199,106,.32)';
+        } else {
+          const isJr = grade <= 8;
+          if (divAutoText) divAutoText.textContent = isJr ? 'Junior Division (Class 6\u20138)' : 'Senior Division (Class 9\u201312)';
+          if (divAutoTag) divAutoTag.textContent = isJr ? 'JUNIOR' : 'SENIOR';
+          if (divAutoBox) divAutoBox.style.borderColor = 'rgba(110,231,183,.45)';
+        }
+        return;
+      }
+
+      if (rule === 'lensation') {
+        if (divLbl) divLbl.textContent = 'Lensation Division (Auto-Assigned: 6\u201310 Junior \u2022 11\u201312 & HSC-25 Senior)';
+        const sv = subcatSel ? subcatSel.value : '';
+        const subText = sv === 'A' ? ' \u2014 A. Digital Camera' : sv === 'B' ? ' \u2014 B. Mobile' : '';
+        if (grade === null) {
+          if (divAutoText) divAutoText.textContent = 'Select Class 6\u201312 or HSC-25+ above to auto-assign';
+          if (divAutoTag) divAutoTag.textContent = 'AUTO';
+          if (divAutoBox) divAutoBox.style.borderColor = 'rgba(244,199,106,.32)';
+        } else {
+          const isJr = grade <= 10;
+          if (divAutoText) divAutoText.textContent = `${isJr ? 'Junior Division (Class 6\u201310)' : 'Senior Division (Class 11\u201312)'}${subText}`;
+          if (divAutoTag) divAutoTag.textContent = isJr ? 'JUNIOR' : 'SENIOR';
+          if (divAutoBox) divAutoBox.style.borderColor = sv ? 'rgba(110,231,183,.45)' : 'rgba(244,199,106,.35)';
+        }
+      }
+    };
 
     const syncPayMethodUI = (revalidate) => {
       const m = getChosenMethod();
@@ -7617,12 +8370,16 @@
       if (spFee) spFee.textContent = formatTk(chosenSeg.fee);
       if (spTeam) spTeam.textContent = chosenSeg.teamSize;
 
+      syncDivisionUI();
       if (revalidate) evaluateTrxField(trxInp, m, trxFb, isPaid, false);
     };
 
     syncPayMethodUI(true);
     methodSel.addEventListener('change', () => syncPayMethodUI(true));
     segSel.addEventListener('change', () => syncPayMethodUI(true));
+    if (classSel) classSel.addEventListener('change', syncDivisionUI);
+    if (subcatSel) subcatSel.addEventListener('change', syncDivisionUI);
+    if (genderSel) genderSel.addEventListener('change', syncDivisionUI);
     trxInp.addEventListener('input', () => {
       evaluateTrxField(trxInp, getChosenMethod(), trxFb, Number(getChosenSeg().fee) > 0, false);
     });
@@ -7635,6 +8392,11 @@
     document.getElementById('n9-back-segs').addEventListener('click', closeN9Modal);
     document.getElementById('n9-go-myregs').addEventListener('click', openN9MyRegsModal);
     document.getElementById('n9-reg-cancel').addEventListener('click', closeN9Modal);
+    const regDraftKey = `naf9_reg_draft_${encodeURIComponent(String(user.id || user.email || 'anon').toLowerCase())}_${encodeURIComponent(String(seg.id))}`;
+    const regDraft = attachN9FormDraft(document.getElementById('n9-reg-form'), regDraftKey, () => {
+      syncPayMethodUI(false);
+      syncDivisionUI();
+    });
     // Refresh payment methods silently in background so modal opens instantly
     loadPublicPayMethods().then(fresh => {
       if (!methodSel || !document.body.contains(methodSel)) return;
@@ -7658,6 +8420,120 @@
         if (cmHint && typeof hints.clubMemberComment === 'string') cmHint.textContent = hints.clubMemberComment;
       }).catch(() => {});
     }
+    // Mandatory "Verify" button logic for OPTIONAL CA referral code
+    const caRefInp = document.getElementById('n9-ca-ref-inp');
+    const caVerifyBtn = document.getElementById('n9-ca-verify-btn');
+    const caStatusEl = document.getElementById('n9-ca-ref-status');
+    let verifiedCaCode = '';
+    const normCa = (v) => String(v || '').trim().toUpperCase().replace(/\s+/g, '');
+    const setCaBtnStyle = (mode) => {
+      if (!caVerifyBtn) return;
+      if (mode === 'verified') {
+        caVerifyBtn.textContent = '✓ Verified';
+        caVerifyBtn.style.background = '#15803d';
+        caVerifyBtn.style.borderColor = '#166534';
+        caVerifyBtn.style.color = '#ffffff';
+        caVerifyBtn.style.boxShadow = '0 4px 12px rgba(21,128,61,.25)';
+      } else if (mode === 'checking') {
+        caVerifyBtn.textContent = 'Checking…';
+        caVerifyBtn.style.background = '#6b1230';
+        caVerifyBtn.style.borderColor = '#580923';
+        caVerifyBtn.style.color = '#ffffff';
+        caVerifyBtn.style.boxShadow = 'none';
+      } else {
+        caVerifyBtn.textContent = 'Verify';
+        caVerifyBtn.style.background = 'linear-gradient(135deg,#8c1339 0%,#580923 100%)';
+        caVerifyBtn.style.borderColor = '#580923';
+        caVerifyBtn.style.color = '#ffffff';
+        caVerifyBtn.style.boxShadow = '0 4px 12px rgba(114,15,47,.25)';
+      }
+    };
+    const setCaStatus = (kind, text) => {
+      if (!caStatusEl) return;
+      if (!text) {
+        caStatusEl.style.display = 'none';
+        caStatusEl.textContent = '';
+        caStatusEl.style.background = '';
+        caStatusEl.style.border = '';
+        if (caRefInp) caRefInp.style.borderColor = '';
+        return;
+      }
+      caStatusEl.style.display = 'block';
+      caStatusEl.textContent = text;
+      if (kind === 'ok') {
+        caStatusEl.style.color = '#166534';
+        caStatusEl.style.background = '#f0fdf4';
+        caStatusEl.style.border = '1px solid #86efac';
+        caStatusEl.style.fontWeight = '700';
+        if (caRefInp) caRefInp.style.borderColor = '#16a34a';
+      } else if (kind === 'err') {
+        caStatusEl.style.color = '#991b1b';
+        caStatusEl.style.background = '#fef2f2';
+        caStatusEl.style.border = '1px solid #fca5a5';
+        caStatusEl.style.fontWeight = '600';
+        if (caRefInp) caRefInp.style.borderColor = '#dc2626';
+      } else {
+        caStatusEl.style.color = '#92400e';
+        caStatusEl.style.background = '#fffbeb';
+        caStatusEl.style.border = '1px solid #fcd34d';
+        caStatusEl.style.fontWeight = '600';
+        if (caRefInp) caRefInp.style.borderColor = '#d97706';
+      }
+    };
+    if (caRefInp) {
+      caRefInp.addEventListener('input', () => {
+        const cur = normCa(caRefInp.value);
+        if (!cur) {
+          verifiedCaCode = '';
+          setCaStatus('', '');
+          setCaBtnStyle('idle');
+        } else if (cur !== verifiedCaCode) {
+          verifiedCaCode = '';
+          setCaStatus('warn', 'Click "Verify" to validate this CA code before submitting, or leave it blank.');
+          setCaBtnStyle('idle');
+        }
+      });
+      // If draft restored a CA code, require re-verification
+      if (normCa(caRefInp.value)) {
+        setCaStatus('warn', 'Draft CA code restored — click "Verify" to confirm it, or clear the field.');
+        setCaBtnStyle('idle');
+      }
+    }
+    if (caVerifyBtn && caRefInp) {
+      caVerifyBtn.addEventListener('click', async () => {
+        const code = normCa(caRefInp.value);
+        caRefInp.value = code;
+        if (!code) {
+          verifiedCaCode = '';
+          setCaStatus('warn', 'This field is optional — enter a CA code to verify, or leave it blank.');
+          setCaBtnStyle('idle');
+          return;
+        }
+        caVerifyBtn.disabled = true;
+        setCaBtnStyle('checking');
+        try {
+          const res = await window.NDOBAC_AUTH.verifyCaCode(code);
+          if (res && res.valid) {
+            verifiedCaCode = res.code;
+            caRefInp.value = res.code;
+            const meta = [res.caName, res.institution].filter(Boolean).join(' · ');
+            setCaStatus('ok', '✓ Verified' + (meta ? ` — ${meta}` : ` (${res.code})`));
+            setCaBtnStyle('verified');
+          } else {
+            verifiedCaCode = '';
+            setCaStatus('err', (res && res.message) ? `${res.message}. Enter a valid code or clear this optional field.` : 'Invalid CA code');
+            setCaBtnStyle('idle');
+          }
+        } catch (err) {
+          verifiedCaCode = '';
+          setCaStatus('err', err instanceof Error ? err.message : 'Could not verify CA code.');
+          setCaBtnStyle('idle');
+        } finally {
+          caVerifyBtn.disabled = false;
+        }
+      });
+    }
+
     document.getElementById('n9-reg-form').addEventListener('submit', async e => {
       e.preventDefault();
       const form = e.target;
@@ -7678,6 +8554,25 @@
         errEl.textContent = 'Please fill in your name, institution, class/batch, and phone number.';
         return;
       }
+      const chosenRule = getClientDivisionRule(chosen);
+      const chosenGrade = parseClientClassGrade(batchVal);
+      if ((chosenRule === 'std' || chosenRule === 'lensation') && chosenGrade === null) {
+        errEl.textContent = 'Please select Class 6\u201312 or SSC/HSC batch so your division can be auto-assigned.';
+        if (classSel) classSel.focus();
+        return;
+      }
+      const subCatVal = String(fd.get('subCategory') || '').trim();
+      const genderVal = String(fd.get('gender') || '').trim();
+      if (chosenRule === 'lensation' && !subCatVal) {
+        errEl.textContent = 'Please select Digital Camera (A) or Mobile Photography (B) for Lensation.';
+        if (subcatSel) subcatSel.focus();
+        return;
+      }
+      if (chosenRule === 'gender' && !genderVal) {
+        errEl.textContent = 'Please select Boys or Girls category for Tic Tac Toe.';
+        if (genderSel) genderSel.focus();
+        return;
+      }
       if (isPaid && method.requireTrxId && !senderVal) {
         errEl.textContent = `Please enter your ${method.name} sender number.`;
         senderInp.focus();
@@ -7690,7 +8585,16 @@
         return;
       }
 
+      const caInputVal = normCa(fd.get('caReferralCode') || '');
+      if (caInputVal && caInputVal !== verifiedCaCode) {
+        setCaStatus('err', 'Please click "Verify" to validate this CA code, or clear the optional field.');
+        errEl.textContent = 'Unverified CA code: click "Verify" next to the CA Referral Code field, or clear it to register without one.';
+        if (caVerifyBtn) caVerifyBtn.focus();
+        return;
+      }
+
       const btn = document.getElementById('n9-reg-sub');
+      if (btn.disabled) return;
       btn.disabled = true;
       btn.textContent = 'Submitting…';
       try {
@@ -7707,10 +8611,13 @@
           senderNumber: senderVal,
           trxId: trxInp.value.trim(),
           team: String(fd.get('team') || '').trim(),
-          caReferralCode: String(fd.get('caReferralCode') || '').trim().toUpperCase(),
-          clubMemberRef: String(fd.get('clubMemberRef') || '').trim()
+          caReferralCode: caInputVal ? verifiedCaCode : '',
+          clubMemberRef: String(fd.get('clubMemberRef') || '').trim(),
+          subCategory: subCatVal,
+          gender: genderVal
         });
-        showToast('Submitted! Ref ' + res.regId + ' (Pending verification)');
+        regDraft.clear();
+        showToast('Submitted! Ref ' + res.regId + (res.division ? ' \u2022 ' + res.division : '') + ' (Pending verification)');
         openN9MyRegsModal();
       } catch (err) {
         btn.disabled = false;
@@ -7825,7 +8732,7 @@
                   <strong style="color:#fff;font-size:16px">${esc(r.segmentTitle)}</strong>
                   <span class="n9-pass-pill ${esc(rPassType)}">${esc(rPassType === 'solo' ? 'Solo Pass' : rPassType === 'signature' ? 'Signature Pass' : 'Team Pass')}</span>
                   <span style="margin-left:8px;font-size:11px;font-weight:700;color:#f4c76a">${formatTk(r.amount)}</span>
-                  <div style="font-size:11px;color:#cbb6bc;margin-top:2px">Reg ID: <span style="font-family:ui-monospace,monospace">${esc(r.regId)}</span> &middot; ${esc(r.segmentCategory)} &middot; Submitted ${esc(new Date(r.createdAt).toLocaleDateString())}</div>
+                  <div style="font-size:11px;color:#cbb6bc;margin-top:2px">Reg ID: <span style="font-family:ui-monospace,monospace">${esc(r.regId)}</span> &middot; ${esc(r.segmentCategory)}${r.division ? ` &middot; <span style="color:#fde68a">${esc(r.division)}</span>` : ''} &middot; Submitted ${esc(new Date(r.createdAt).toLocaleDateString())}</div>
                 </div>
                 <span class="n9-st-badge ${esc(r.status)}">${esc(r.status)}</span>
               </div>
@@ -8232,50 +9139,110 @@
         </div>
       </div>`;
 
-    if (!user || !user.isGoogleSignIn) {
-      const signedNonGoogle = Boolean(user && !user.isGoogleSignIn);
-      openN9SplitModal(
-        {
-          tag: 'CA PORTAL',
-          kicker: 'Notre Dame College Presents',
-          subline: 'Represent your school or college at Bangladesh\u2019s premier National Adventure Festival.',
-          extraHtml: caPosterExtra
-        },
-        `
-          <div class="n9-sp-toprow">
-            <button type="button" class="n9-sp-pill" id="n9-ca-close">&larr; Back to 9th NAF</button>
-          </div>
-          <div class="n9-sp-logo-wrap">
-            <img src="/assets/opt/naf9-shield-140w.webp" width="140" height="162" decoding="async" alt="9th NAF">
-          </div>
-          <h3 class="n9-sp-title">${signedNonGoogle ? 'Switch to Google Account' : 'Campus Ambassador'}</h3>
-          <p class="n9-sp-sub">
-            ${signedNonGoogle
-              ? `You are signed in as <strong>${esc(user.email)}</strong> without Google verification. CA applications require a verified Google account so your email is locked automatically.`
-              : 'Sign in with your verified Google account to submit your Campus Ambassador application. One application per Google account.'}
-          </p>
-          <button type="button" class="n9-sp-google" id="n9-ca-au-google">${N9_GOOGLE_G_SVG}<span>${signedNonGoogle ? 'Switch & Continue with Google' : 'Continue with Google'}</span></button>
-          <div id="n9-ca-au-err" class="n9-sp-err" style="text-align:center;margin-top:10px"></div>
-          <div class="n9-sp-switch" style="margin-top:10px">Selected ambassadors receive their permanent <strong>NAF9-CA</strong> code here and via email.</div>
-          ${getN9SocialLinksHtml()}
-        `,
-        false
-      );
-      document.getElementById('n9-ca-close')?.addEventListener('click', closeN9Modal);
-      document.getElementById('n9-ca-au-google')?.addEventListener('click', async e => {
-        const btn = e.currentTarget;
-        const errEl = document.getElementById('n9-ca-au-err');
-        if (errEl) errEl.textContent = '';
-        btn.disabled = true;
-        try {
-          currentAccessUser = await window.NDOBAC_AUTH.signIn();
-          showToast('Signed in with Google: ' + currentAccessUser.email);
-          openN9CaModal();
-        } catch (err) {
-          btn.disabled = false;
-          if (errEl) errEl.textContent = err instanceof Error ? err.message : 'Google sign-in failed.';
-        }
-      });
+    const canUseCa = Boolean(
+      user && (user.canAccessCa || user.isGoogleSignIn || user.signInProvider === 'password')
+    );
+
+    if (!user || !canUseCa) {
+      let caAuthMode = 'signin';
+      const renderCaAuthGate = () => {
+        const signedUnsupported = Boolean(user && !canUseCa);
+        openN9SplitModal(
+          {
+            tag: 'CA PORTAL',
+            kicker: 'Notre Dame College Presents',
+            subline: 'Represent your school and college at 9th NAF (National Adventure Festival)',
+            extraHtml: caPosterExtra
+          },
+          `
+            <div class="n9-sp-toprow">
+              <button type="button" class="n9-sp-pill" id="n9-ca-close">&larr; Back to 9th NAF</button>
+            </div>
+            <div class="n9-sp-logo-wrap">
+              <img src="/assets/opt/naf9-shield-140w.webp" width="140" height="162" decoding="async" alt="9th NAF">
+            </div>
+            <h3 class="n9-sp-title">${caAuthMode === 'signup' ? 'Create CA Account' : 'Campus Ambassador'}</h3>
+            <p class="n9-sp-sub">
+              ${signedUnsupported
+                ? `You are signed in as <strong>${esc(user.email)}</strong>. Please sign in with your Email &amp; Password or Google account to apply.`
+                : (caAuthMode === 'signup'
+                  ? 'Create an account with your email and password, or use Google below. One application per account.'
+                  : 'Sign in with your email and password, or use Google below to access your Campus Ambassador application.')}
+            </p>
+            <form id="n9-ca-auth-form">
+              <div class="n9-sp-field"><label>Email Address</label><input id="n9-ca-au-email" type="email" required placeholder="Enter your email address"></div>
+              ${caAuthMode === 'signup' ? `<div class="n9-sp-field"><label>Full Name</label><input id="n9-ca-au-name" required placeholder="Enter your full name"></div>` : ''}
+              <div class="n9-sp-field">
+                <label>Password</label>
+                <div class="n9-pw-wrap">
+                  <input id="n9-ca-au-pw" type="password" required minlength="6" placeholder="Enter your password">
+                  <button type="button" class="n9-pw-eye" id="n9-ca-pw-toggle" aria-label="Toggle password">Show</button>
+                </div>
+              </div>
+              <div id="n9-ca-au-err" class="n9-sp-err"></div>
+              <button type="submit" class="n9-sp-primary" id="n9-ca-au-submit">${caAuthMode === 'signin' ? 'Sign In' : 'Create an account'}</button>
+            </form>
+            <div class="n9-sp-or">Or</div>
+            <button type="button" class="n9-sp-google" id="n9-ca-au-google">${N9_GOOGLE_G_SVG}<span>Sign in with Google</span></button>
+            <div class="n9-sp-switch">
+              ${caAuthMode === 'signup'
+                ? 'Already have an account? <button type="button" id="n9-ca-tab-si">Sign in</button>'
+                : 'New here? <button type="button" id="n9-ca-tab-su">Create account</button>'}
+            </div>
+            <div class="n9-sp-switch" style="margin-top:8px">Selected ambassadors receive their permanent <strong>NAF9-CA</strong> code here and via email.</div>
+            ${getN9SocialLinksHtml()}
+          `,
+          false
+        );
+        document.getElementById('n9-ca-close')?.addEventListener('click', closeN9Modal);
+        document.getElementById('n9-ca-tab-si')?.addEventListener('click', () => { caAuthMode = 'signin'; renderCaAuthGate(); });
+        document.getElementById('n9-ca-tab-su')?.addEventListener('click', () => { caAuthMode = 'signup'; renderCaAuthGate(); });
+        document.getElementById('n9-ca-pw-toggle')?.addEventListener('click', () => {
+          const inp = document.getElementById('n9-ca-au-pw');
+          const btn = document.getElementById('n9-ca-pw-toggle');
+          if (!inp || !btn) return;
+          inp.type = inp.type === 'password' ? 'text' : 'password';
+          btn.textContent = inp.type === 'password' ? 'Show' : 'Hide';
+        });
+        document.getElementById('n9-ca-auth-form')?.addEventListener('submit', async e => {
+          e.preventDefault();
+          const email = document.getElementById('n9-ca-au-email').value.trim();
+          const pw = document.getElementById('n9-ca-au-pw').value;
+          const nameEl = document.getElementById('n9-ca-au-name');
+          const name = nameEl ? nameEl.value.trim() : '';
+          const btn = document.getElementById('n9-ca-au-submit');
+          const errEl = document.getElementById('n9-ca-au-err');
+          if (errEl) errEl.textContent = '';
+          btn.disabled = true;
+          btn.textContent = caAuthMode === 'signin' ? 'Signing in…' : 'Creating account…';
+          try {
+            currentAccessUser = caAuthMode === 'signin'
+              ? await window.NDOBAC_AUTH.signInEmail(email, pw)
+              : await window.NDOBAC_AUTH.registerEmail(email, pw, name);
+            showToast('Signed in as ' + currentAccessUser.email);
+            openN9CaModal();
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = caAuthMode === 'signin' ? 'Sign In' : 'Create an account';
+            if (errEl) errEl.textContent = err instanceof Error ? err.message : 'Authentication failed.';
+          }
+        });
+        document.getElementById('n9-ca-au-google')?.addEventListener('click', async e => {
+          const btn = e.currentTarget;
+          const errEl = document.getElementById('n9-ca-au-err');
+          if (errEl) errEl.textContent = '';
+          btn.disabled = true;
+          try {
+            currentAccessUser = await window.NDOBAC_AUTH.signIn();
+            showToast('Signed in with Google: ' + currentAccessUser.email);
+            openN9CaModal();
+          } catch (err) {
+            btn.disabled = false;
+            if (errEl) errEl.textContent = err instanceof Error ? err.message : 'Google sign-in failed.';
+          }
+        });
+      };
+      renderCaAuthGate();
       return;
     }
 
@@ -8301,7 +9268,7 @@
 
     const fallbackFields = {
       timestampInfo: { label: 'Timestamp (Auto-generated)', placeholder: 'Auto-recorded on submission', required: false, enabled: true },
-      email: { label: 'Email address (Verified Google Account)', placeholder: 'Verified automatically from your Google account', required: true, enabled: true },
+      email: { label: 'Email address (Account Email)', placeholder: 'Locked automatically from your signed-in account', required: true, enabled: true },
       fullName: { label: 'Name', placeholder: 'Your full name', required: true, enabled: true },
       institutionName: { label: 'Your Institution', placeholder: 'e.g. Notre Dame College, Dhaka', required: true, enabled: true },
       branch: { label: 'Branch (If any)', placeholder: 'e.g. Main / English Version / Evening (optional)', required: false, enabled: true },
@@ -8326,7 +9293,7 @@
     const defaultPhotoConfirm = 'I confirm my face is clearly visible with a clean, clear background.';
     const defaultAckText = 'I declare that all information provided above is true and accurate, and I agree to uphold all 9th NAF 2027 Campus Ambassador guidelines conducted by NDOBAC.';
     let formTitle = 'Apply as Campus Ambassador';
-    let formSubtitle = 'Complete all fields below (one application per verified Google account). Selected ambassadors receive their permanent CA code here and via email.';
+    let formSubtitle = 'Complete all fields below (one application per account). Selected ambassadors receive their permanent CA code here and via email.';
     let submitButtonText = 'Submit CA Application';
     let formCfg = { ...fallbackFields };
     let photoWarningText = defaultPhotoWarning;
@@ -8795,10 +9762,10 @@
         ${eduLevelsDatalistHtml}
         <div class="n9-sp-signed">
           <span style="display:block;font-size:11px;color:#6f5b63;margin-bottom:2px">Timestamp: ${esc(fTs.placeholder || 'Auto-recorded on submission')}</span>
-          Verified Google Account: <strong>${esc(user.email)}</strong>
+          ${user.isGoogleSignIn ? 'Verified Google Account:' : 'Signed in as:'} <strong>${esc(user.email)}</strong>
         </div>
         <h3 class="n9-sp-title left">${esc(formTitle || 'Apply as Campus Ambassador')}</h3>
-        <p class="n9-sp-sub left">${esc(formSubtitle || 'Complete all fields below (one application per verified Google account). Selected ambassadors receive their permanent CA code here and via email.')}</p>
+        <p class="n9-sp-sub left">${esc(formSubtitle || 'Complete all fields below (one application per account). Selected ambassadors receive their permanent CA code here and via email.')}</p>
         <form id="n9-ca-form" novalidate>
           <div class="n9-form-grid" style="margin-bottom:10px">
             <div class="n9-sp-field" style="margin-bottom:2px">
@@ -8945,6 +9912,14 @@
 
       box.querySelectorAll('textarea.n9-ca-custom-q').forEach(ta => {
         ta.addEventListener('input', () => {
+          ta.style.height = 'auto';
+          ta.style.height = Math.max(85, ta.scrollHeight + 4) + 'px';
+        });
+      });
+
+      const caDraftKey = `naf9_ca_draft_${encodeURIComponent(String(user.id || user.email || 'anon').toLowerCase())}`;
+      const caDraft = attachN9FormDraft(document.getElementById('n9-ca-form'), caDraftKey, () => {
+        box.querySelectorAll('textarea.n9-ca-custom-q').forEach(ta => {
           ta.style.height = 'auto';
           ta.style.height = Math.max(85, ta.scrollHeight + 4) + 'px';
         });
@@ -9173,6 +10148,7 @@
             customAnswers: customAnswersPayload,
             ...photoMetaPayload
           });
+          caDraft.clear();
           clearLocalPreview();
           showToast('Campus Ambassador application submitted!');
           await renderCaCard(created);
@@ -9182,6 +10158,7 @@
             subBtn.textContent = `${submitButtonText || 'Submit CA Application'} \u2192`;
           }
           if (err && typeof err === 'object' && 'ca' in err && err.ca) {
+            caDraft.clear();
             clearLocalPreview();
             await renderCaCard(err.ca);
             showToast(err instanceof Error ? err.message : 'Already submitted');
@@ -9230,7 +10207,47 @@
       grid.innerHTML = `<div class="n9-empty-msg">No segments listed under this category yet. Check back soon for official 9th NAF announcements.</div>`;
       return;
     }
-    grid.innerHTML = filtered.map(s => `
+    const rsBadge = (d.sigRevealSoonBadge !== undefined && String(d.sigRevealSoonBadge).trim()) ? String(d.sigRevealSoonBadge).trim() : 'Reveal Soon';
+    const rsTitle = (d.sigRevealSoonTitle !== undefined && String(d.sigRevealSoonTitle).trim()) ? String(d.sigRevealSoonTitle).trim() : 'Signature Event \u2014 Reveal Soon';
+    const rsText = (d.sigRevealSoonText !== undefined && String(d.sigRevealSoonText).trim()) ? String(d.sigRevealSoonText).trim() : 'Our flagship 9th NAF Signature Event details, rules, entry fee, and registration will be revealed here soon. Stay tuned!';
+    if (n9SegFilter === 'SIGNATURE' && filtered.every(s => s.revealSoon === true)) {
+      grid.innerHTML = `
+        <div class="n9-sig-cs-wrap">
+          <div class="n9-sched-cs-card">
+            <span class="n9-sched-cs-badge">${esc(rsBadge)}</span>
+            <h3>${esc(rsTitle)}</h3>
+            <p>${esc(rsText)}</p>
+            <button type="button" class="n9-btn dark" data-n9-sig-browse>Browse Other Segments &rarr;</button>
+          </div>
+        </div>`;
+      grid.querySelector('[data-n9-sig-browse]')?.addEventListener('click', () => {
+        const allBtn = document.querySelector('#n9-seg-filters .n9-ftab[data-sf="ALL"]');
+        if (allBtn) allBtn.click();
+      });
+      return;
+    }
+    grid.innerHTML = filtered.map(s => {
+      if (s.revealSoon === true) {
+        return `
+      <article class="n9-seg-card reveal-soon">
+        <div>
+          <div class="n9-seg-top">
+            <span class="n9-seg-num">${esc(s.num)}</span>
+            <span class="n9-seg-cat${segCatClass(s.category)}">${esc(segCatLabel(s.category))}</span>
+          </div>
+          <h3>${esc(rsBadge)}</h3>
+          <div class="n9-seg-team">${esc(segCatLabel(s.category))}</div>
+          <p>${esc(rsText)}</p>
+        </div>
+        <div class="n9-seg-foot">
+          <span class="n9-reveal-badge">${esc(rsBadge)}</span>
+          <div class="n9-seg-btns">
+            <button type="button" class="n9-card-btn soon" data-n9-det="${esc(s.id)}">${esc(rsBadge)}</button>
+          </div>
+        </div>
+      </article>`;
+      }
+      return `
       <article class="n9-seg-card">
         <div>
           <div class="n9-seg-top">
@@ -9248,7 +10265,8 @@
             <button type="button" class="n9-card-btn reg" data-n9-reg="${esc(s.id)}">${esc(d.segRegisterBtnLabel || 'Register \u2192')}</button>
           </div>
         </div>
-      </article>`).join('');
+      </article>`;
+    }).join('');
     grid.querySelectorAll('[data-n9-det]').forEach(b => b.addEventListener('click', () => openN9SegmentDetails(b.dataset.n9Det)));
     grid.querySelectorAll('[data-n9-reg]').forEach(b => b.addEventListener('click', () => openN9RegisterModal(b.dataset.n9Reg)));
   }
@@ -10927,20 +11945,6 @@
       </div>
 
       <div class="cms-card">
-        <div class="cms-card-head">
-          <h4>Database &amp; One-Way Backup Sync</h4>
-          <span class="rbac-badge sub" id="bk-mode-badge">Checking...</span>
-        </div>
-        <div id="bk-status-body" style="font-size:12.5px;color:#cbd5e1;line-height:1.6">Checking database status...</div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px">
-          <button type="button" class="cms-btn primary" id="bk-sync-now" hidden>Sync Backup Now</button>
-          <button type="button" class="cms-btn" id="bk-import-btn" hidden>Import Existing Cloud SQL &rarr; Supabase</button>
-          <button type="button" class="cms-btn" id="bk-refresh">Refresh Status</button>
-          <span id="bk-msg" style="font-size:12px;align-self:center"></span>
-        </div>
-      </div>
-
-      <div class="cms-card">
         <div class="cms-card-head"><h4>Recent Security Audit Log</h4></div>
         <div style="overflow-x:auto" id="rb-audit-box">Loading audit log...</div>
       </div>`;
@@ -11199,7 +12203,21 @@
             }).join('')}
             ${gName === 'NAF Editions' ? (() => {
               const sVis = Boolean(STATE.naf9 && STATE.naf9.scheduleVisible === true);
+              const sigSegs = (STATE.naf9 && Array.isArray(STATE.naf9.segments)) ? STATE.naf9.segments.filter(s => s && String(s.category || '').toUpperCase().trim() === 'SIGNATURE') : [];
+              const sigHidden = sigSegs.length > 0 && sigSegs.every(s => s.revealSoon === true);
               return `
+                ${sigSegs.length ? `
+                <div class="vis-page-row">
+                  <div>
+                    <strong style="font-size:13px;color:#fff">9th NAF Signature Event</strong>
+                    <span style="font-size:11.5px;color:#9a9aa2;margin-left:6px">#n9-segments</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                    <span class="rbac-badge ${sigHidden ? 'pending' : 'sub'}">${sigHidden ? 'Reveal Soon' : 'Revealed'}</span>
+                    <button type="button" class="cms-btn ${sigHidden ? 'primary' : ''}" id="n9-sig-vis-acc-toggle">${sigHidden ? 'Reveal Event' : 'Set Reveal Soon'}</button>
+                    <button type="button" class="cms-btn" id="n9-sig-vis-acc-edit">Edit</button>
+                  </div>
+                </div>` : ''}
                 <div class="vis-page-row">
                   <div>
                     <strong style="font-size:13px;color:#fff">9th NAF Schedule (Timetable Section)</strong>
@@ -11214,6 +12232,25 @@
             })() : ''}
           </div>`;
       }).join('');
+      document.getElementById('n9-sig-vis-acc-toggle')?.addEventListener('click', async e => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        if (!STATE.naf9) STATE.naf9 = clone(DEFAULT_STATE.naf9);
+        const sigSegs = (STATE.naf9.segments || []).filter(s => s && String(s.category || '').toUpperCase().trim() === 'SIGNATURE');
+        const nextRevealSoon = !(sigSegs.length > 0 && sigSegs.every(s => s.revealSoon === true));
+        sigSegs.forEach(s => { s.revealSoon = nextRevealSoon; });
+        STATE.naf9.sigRevealRev = 1;
+        await persistState(nextRevealSoon ? 'Signature Event set to Reveal Soon' : 'Signature Event is now Revealed', 'naf-9');
+        renderNaf9();
+        renderAllPagesVisibility();
+      });
+      document.getElementById('n9-sig-vis-acc-edit')?.addEventListener('click', () => {
+        cmsTab = 'naf';
+        cmsNafKey = 'naf-9';
+        cmsNaf9Sub = 'segments';
+        renderCmsTabs();
+        renderCmsBody();
+      });
       document.getElementById('n9-sched-vis-acc-toggle')?.addEventListener('click', async e => {
         const btn = e.currentTarget;
         btn.disabled = true;
@@ -11365,94 +12402,7 @@
     };
     void loadCustomPagesManager();
 
-    const loadBackupCard = async () => {
-      const badge = document.getElementById('bk-mode-badge');
-      const body = document.getElementById('bk-status-body');
-      const syncBtn = document.getElementById('bk-sync-now');
-      const impBtn = document.getElementById('bk-import-btn');
-      if (!badge || !body || !syncBtn || !impBtn || !window.NDOBAC_AUTH) return;
-      try {
-        const st = await window.NDOBAC_AUTH.getBackupStatus();
-        if (st.primary === 'supabase') {
-          badge.className = 'rbac-badge sub';
-          badge.textContent = st.backupConfigured ? 'Supabase Primary + Cloud SQL Backup' : 'Supabase Primary';
-          syncBtn.hidden = !st.backupConfigured;
-          impBtn.hidden = !st.backupConfigured;
-          const countsEntries = Object.entries(st.lastCounts || {});
-          const countSummary = countsEntries.length
-            ? countsEntries.map(([k, v]) => `<span class="rbac-chip">${esc(k)}: ${v}</span>`).join(' ')
-            : 'No manual or scheduled mirror completed yet.';
-          const lastStr = st.lastSyncAt ? new Date(st.lastSyncAt).toLocaleString() : 'Not yet synced';
-          body.innerHTML = `
-            <div><strong>Primary Database:</strong> Supabase (live writes, registrations &amp; QR check-ins)</div>
-            <div><strong>One-Way Backup:</strong> ${st.backupConfigured ? `Cloud SQL mirror every ${st.autoSyncIntervalMinutes} min &amp; after key writes` : 'Not configured'}</div>
-            <div><strong>Last Sync:</strong> ${esc(lastStr)} &middot; Status: <strong>${esc(st.state.toUpperCase())}</strong></div>
-            ${st.lastError ? `<div style="color:#fca5a5;margin-top:4px">${esc(st.lastError)}</div>` : ''}
-            <div class="rbac-chip-list" style="margin-top:8px">${countSummary}</div>`;
-        } else {
-          badge.className = 'rbac-badge pending';
-          badge.textContent = 'Cloud SQL Active (Setup Pending)';
-          syncBtn.hidden = true;
-          impBtn.hidden = true;
-          body.innerHTML = `
-            <div><strong>Active Database:</strong> Cloud SQL (temporary fallback while Supabase is not connected)</div>
-            <div style="color:#cbd5e1;margin-top:4px">To activate <strong>Supabase Primary + Cloud SQL one-way backup</strong>: run <code>supabase_schema.sql</code> in your Supabase SQL Editor, then add <code>SUPABASE_DATABASE_URL</code> in your server Secrets / Environment Variables and restart.</div>`;
-        }
-      } catch (err) {
-        body.textContent = err instanceof Error ? err.message : 'Could not load backup status.';
-      }
-    };
-
-    const setBkMsg = (txt, isErr) => {
-      const m = document.getElementById('bk-msg');
-      if (!m) return;
-      m.textContent = txt;
-      m.style.color = isErr ? '#fca5a5' : '#9be4bb';
-    };
-    document.getElementById('bk-refresh').addEventListener('click', loadBackupCard);
-    document.getElementById('bk-sync-now').addEventListener('click', async e => {
-      const btn = e.currentTarget;
-      btn.disabled = true;
-      btn.textContent = 'Syncing…';
-      setBkMsg('', false);
-      try {
-        await window.NDOBAC_AUTH.runBackupSync();
-        setBkMsg('One-way backup synced to Cloud SQL', false);
-        showToast('Cloud SQL backup updated');
-        await loadBackupCard();
-      } catch (err) {
-        setBkMsg(err instanceof Error ? err.message : 'Backup sync failed', true);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Sync Backup Now';
-      }
-    });
-    document.getElementById('bk-import-btn').addEventListener('click', async e => {
-      const btn = e.currentTarget;
-      if (btn.dataset.armed !== '1') {
-        btn.dataset.armed = '1';
-        btn.textContent = 'Click again to copy existing data';
-        setTimeout(() => { if (btn) { btn.dataset.armed = '0'; btn.textContent = 'Import Existing Cloud SQL \u2192 Supabase'; } }, 4500);
-        return;
-      }
-      btn.dataset.armed = '0';
-      btn.disabled = true;
-      btn.textContent = 'Importing…';
-      setBkMsg('', false);
-      try {
-        await window.NDOBAC_AUTH.importCloudSqlToSupabase();
-        setBkMsg('Existing Cloud SQL rows copied safely into Supabase', false);
-        showToast('Cloud SQL data imported into Supabase');
-        await loadBackupCard();
-      } catch (err) {
-        setBkMsg(err instanceof Error ? err.message : 'Import failed', true);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Import Existing Cloud SQL \u2192 Supabase';
-      }
-    });
-
-    await Promise.all([loadAll(), loadBackupCard()]);
+    await loadAll();
   }
 
   async function renderCmsGate() {
@@ -11555,7 +12505,24 @@
           <span id="gt-p-msg" style="font-size:12.5px;color:#9be4bb"></span>
         </div>
         <div id="gt-qr-box"></div>
-        <div style="overflow-x:auto;margin-top:14px" id="gt-participants-box"><p style="font-size:12.5px;color:#9a9aa2">Loading passes...</p></div>
+        <div class="pay-toolbar" style="margin-top:14px">
+          <input type="text" id="gt-p-q" placeholder="Search ticket ID, reg ID, name, email, phone...">
+          <select id="gt-p-st">
+            <option value="ALL">All Status</option>
+            <option value="verified">Verified</option>
+            <option value="checked_in">Checked In</option>
+            <option value="pending">Pending</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <select id="gt-p-size">
+            <option value="25">25 / page</option>
+            <option value="50" selected>50 / page</option>
+            <option value="100">100 / page</option>
+          </select>
+          <button type="button" class="cms-btn" id="gt-p-refresh">Refresh</button>
+        </div>
+        <div style="overflow-x:auto;margin-top:8px" id="gt-participants-box"><p style="font-size:12.5px;color:#9a9aa2">Loading passes...</p></div>
+        <div id="gt-p-pager" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:#a1a1aa"></div>
       </div>`;
 
     const setMsg = (id, txt, isErr) => {
@@ -11576,15 +12543,36 @@
 
     document.getElementById('gt-copy-url').addEventListener('click', () => copyText(baseUrl, 'Base URL'));
 
-    const loadGate = async () => {
+    let gtPage = 1;
+    let gtPageSize = 50;
+    let gtSearch = '';
+    let gtStatus = 'ALL';
+    let gtSearchTimer = null;
+
+    const loadGate = async (opts) => {
+      const onlyPasses = Boolean(opts && opts.onlyPasses);
       try {
-        const [{ pairs, sessions }, partData] = await Promise.all([
-          window.NDOBAC_AUTH.getGateOverview(),
-          window.NDOBAC_AUTH.listParticipants()
-        ]);
+        const partPromise = window.NDOBAC_AUTH.listParticipants({
+          page: gtPage,
+          pageSize: gtPageSize,
+          search: gtSearch,
+          status: gtStatus,
+        });
+        let overview = null;
+        let partData = null;
+        if (onlyPasses) {
+          partData = await partPromise;
+        } else {
+          [overview, partData] = await Promise.all([
+            window.NDOBAC_AUTH.getGateOverview(),
+            partPromise,
+          ]);
+        }
+        const pairs = overview ? overview.pairs : [];
+        const sessions = overview ? overview.sessions : [];
 
         const pairsBox = document.getElementById('gt-pairs-box');
-        if (pairsBox) {
+        if (!onlyPasses && pairsBox) {
           if (!pairs.length) {
             pairsBox.innerHTML = '<p style="font-size:12.5px;color:#9a9aa2">No access code pairs generated yet.</p>';
           } else {
@@ -11616,7 +12604,7 @@
         }
 
         const sessBox = document.getElementById('gt-sessions-box');
-        if (sessBox) {
+        if (!onlyPasses && sessBox) {
           if (!sessions.length) {
             sessBox.innerHTML = '<p style="font-size:12.5px;color:#9a9aa2">No volunteer scanner sessions yet.</p>';
           } else {
@@ -11695,13 +12683,50 @@
             }));
           }
         }
+        const pagerEl = document.getElementById('gt-p-pager');
+        if (pagerEl && partData.pagination) {
+          const pg = partData.pagination;
+          const startIdx = pg.total === 0 ? 0 : (pg.page - 1) * pg.pageSize + 1;
+          const endIdx = Math.min(pg.total, pg.page * pg.pageSize);
+          pagerEl.innerHTML = `
+            <span>Showing <strong>${startIdx}–${endIdx}</strong> of <strong>${pg.total}</strong> passes</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button type="button" class="cms-btn" id="gt-p-prev"${pg.page <= 1 ? ' disabled' : ''}>&larr; Prev</button>
+              <span style="padding:0 6px;color:#e4e4e7">Page ${pg.page} / ${pg.totalPages}</span>
+              <button type="button" class="cms-btn" id="gt-p-next"${pg.page >= pg.totalPages ? ' disabled' : ''}>Next &rarr;</button>
+            </div>`;
+          document.getElementById('gt-p-prev')?.addEventListener('click', () => {
+            if (gtPage > 1) { gtPage -= 1; void loadGate({ onlyPasses: true }); }
+          });
+          document.getElementById('gt-p-next')?.addEventListener('click', () => {
+            if (gtPage < pg.totalPages) { gtPage += 1; void loadGate({ onlyPasses: true }); }
+          });
+        }
       } catch (err) {
         const pairsBox = document.getElementById('gt-pairs-box');
-        if (pairsBox) pairsBox.textContent = err instanceof Error ? err.message : 'Failed to load gate access data.';
+        if (!onlyPasses && pairsBox) pairsBox.textContent = err instanceof Error ? err.message : 'Failed to load gate access data.';
+        else setMsg('gt-p-msg', err instanceof Error ? err.message : 'Failed to load passes.', true);
       }
     };
 
-    document.getElementById('gt-refresh').addEventListener('click', loadGate);
+    document.getElementById('gt-p-q')?.addEventListener('input', (e) => {
+      gtSearch = e.target.value.trim();
+      gtPage = 1;
+      clearTimeout(gtSearchTimer);
+      gtSearchTimer = setTimeout(() => { void loadGate({ onlyPasses: true }); }, 320);
+    });
+    document.getElementById('gt-p-st')?.addEventListener('change', (e) => {
+      gtStatus = e.target.value;
+      gtPage = 1;
+      void loadGate({ onlyPasses: true });
+    });
+    document.getElementById('gt-p-size')?.addEventListener('change', (e) => {
+      gtPageSize = Number(e.target.value) || 50;
+      gtPage = 1;
+      void loadGate({ onlyPasses: true });
+    });
+    document.getElementById('gt-p-refresh')?.addEventListener('click', () => { void loadGate({ onlyPasses: true }); });
+    document.getElementById('gt-refresh').addEventListener('click', () => { void loadGate(); });
     document.getElementById('gt-generate').addEventListener('click', async () => {
       const label = document.getElementById('gt-label').value.trim() || 'Gate Desk';
       const expRaw = document.getElementById('gt-expiry').value;
@@ -12063,24 +13088,25 @@
     let searchQ = '';
     let filterSeg = 'ALL';
     let filterSt = 'ALL';
+    let filterCa = 'ALL';
+    let curPage = 1;
+    let curPageSize = 50;
+    let isLoading = false;
+    let searchDebounce = null;
+    let reqSeq = 0;
 
     const draw = () => {
       if (!lastData || !root) return;
       const bdMap = new Map((lastData.segmentBreakdown || []).map(x => [x.title, x]));
-      const tileList = allSegTitles.map(title => bdMap.get(title) || { title, total: 0, paid: 0 });
+      const tileList = allSegTitles.map(title => bdMap.get(title) || { title, total: 0, paid: 0, count: 0 });
       for (const x of (lastData.segmentBreakdown || [])) {
         if (!allSegTitles.includes(x.title)) tileList.push(x);
       }
 
-      const filtered = (lastData.registrations || []).filter(r => {
-        if (filterSeg !== 'ALL' && r.segmentTitle !== filterSeg) return false;
-        if (filterSt !== 'ALL' && r.status !== filterSt) return false;
-        if (searchQ) {
-          const hay = `${r.participantName} ${r.regId} ${r.segmentTitle} ${r.trxId} ${r.senderNumber} ${r.institutionName}`.toLowerCase();
-          if (!hay.includes(searchQ.toLowerCase())) return false;
-        }
-        return true;
-      });
+      const rows = lastData.registrations || [];
+      const pg = lastData.pagination || { page: 1, pageSize: curPageSize, total: rows.length, totalPages: 1 };
+      const startIdx = pg.total === 0 ? 0 : (pg.page - 1) * pg.pageSize + 1;
+      const endIdx = Math.min(pg.total, pg.page * pg.pageSize);
 
       const activeEl = document.activeElement;
       const wasSearchFocused = activeEl && activeEl.id === 'pay-q';
@@ -12091,8 +13117,8 @@
         <div class="pay-summary-card">
           <div class="pay-summary-top">
             <div>
-              <strong style="color:#fff;font-size:15px">Verified Payments</strong>
-              <div style="font-size:11.5px;color:#94a3b8">${lastData.summary.verifiedCount} verified &middot; ${lastData.summary.pendingCount} pending &middot; ${lastData.summary.rejectedCount} rejected</div>
+              <strong style="color:#fff;font-size:15px">Verified Payments &amp; Registrations</strong>
+              <div style="font-size:11.5px;color:#94a3b8">${lastData.summary.totalRegistrations} total &middot; ${lastData.summary.verifiedCount} verified &middot; ${lastData.summary.pendingCount} pending &middot; ${lastData.summary.rejectedCount} rejected</div>
             </div>
             <div style="text-align:right">
               <div style="font-size:9.5px;letter-spacing:.12em;color:#f4c76a;font-weight:700">GRAND TOTAL VERIFIED</div>
@@ -12103,13 +13129,13 @@
             ${tileList.map(t => `
               <div class="pay-seg-tile">
                 <small>${esc(t.title)}</small>
-                <div><strong>${t.total > 0 ? 'TK ' + t.total : 'Free'}</strong><span>${t.paid} paid</span></div>
+                <div><strong>${t.total > 0 ? 'TK ' + t.total : 'Free'}</strong><span>${t.paid} verified${typeof t.count === 'number' && t.count !== t.paid ? ` / ${t.count}` : ''}</span></div>
               </div>`).join('')}
           </div>
         </div>
 
-        <div class="pay-toolbar">
-          <input type="text" id="pay-q" value="${esc(searchQ)}" placeholder="Search name, segment, Transaction ID, sender number...">
+        <div class="pay-toolbar" style="flex-wrap:wrap">
+          <input type="text" id="pay-q" value="${esc(searchQ)}" placeholder="Search name, email, phone, TrxID, ticket ID, CA code..." style="min-width:220px;flex:1">
           <select id="pay-seg">
             <option value="ALL">All Segments</option>
             ${tileList.map(t => `<option value="${esc(t.title)}"${filterSeg === t.title ? ' selected' : ''}>${esc(t.title)}</option>`).join('')}
@@ -12120,15 +13146,26 @@
             <option value="pending"${filterSt === 'pending' ? ' selected' : ''}>Pending</option>
             <option value="rejected"${filterSt === 'rejected' ? ' selected' : ''}>Rejected</option>
           </select>
-          <button type="button" class="cms-btn" id="pay-refresh">Refresh</button>
+          <select id="pay-ca">
+            <option value="ALL"${filterCa === 'ALL' ? ' selected' : ''}>All CA Refs</option>
+            <option value="HAS_CA"${filterCa === 'HAS_CA' ? ' selected' : ''}>With CA Code</option>
+            <option value="NO_CA"${filterCa === 'NO_CA' ? ' selected' : ''}>No CA Code</option>
+          </select>
+          <select id="pay-size">
+            <option value="25"${curPageSize === 25 ? ' selected' : ''}>25 / page</option>
+            <option value="50"${curPageSize === 50 ? ' selected' : ''}>50 / page</option>
+            <option value="100"${curPageSize === 100 ? ' selected' : ''}>100 / page</option>
+          </select>
+          <button type="button" class="cms-btn" id="pay-export-csv" style="border-color:rgba(34,197,94,.5);color:#86efac">Export CSV</button>
+          <button type="button" class="cms-btn" id="pay-refresh">${isLoading ? 'Loading…' : 'Refresh'}</button>
         </div>
 
         <div class="cms-card" style="padding:12px;overflow-x:auto">
-          ${filtered.length
+          ${rows.length
             ? `<table class="rbac-audit-table">
                 <thead><tr><th>Name</th><th>Segment</th><th>Amount</th><th>Method</th><th>Sender</th><th>TrxID</th><th>Time</th><th>Status / Entries</th><th>Actions</th></tr></thead>
                 <tbody>
-                  ${filtered.map(r => `
+                  ${rows.map(r => `
                     <tr>
                       <td>
                         <strong>${esc(r.participantName)}</strong>
@@ -12136,7 +13173,7 @@
                         ${r.ticketId ? `<div style="font-size:10px;color:#fde68a;font-family:ui-monospace,monospace">${esc(r.ticketId)}</div>` : ''}
                         ${r.status === 'verified' ? `<div style="font-size:10px;color:${r.ticketEmailSentAt ? '#86efac' : '#9a9aa2'};margin-top:2px">${r.ticketEmailSentAt ? 'Ticket emailed' : 'Email not sent yet'}</div>` : ''}
                       </td>
-                      <td style="color:#f4c76a;font-weight:600">${esc(r.segmentTitle)}</td>
+                      <td style="color:#f4c76a;font-weight:600">${esc(r.segmentTitle)}${r.division ? `<div style="font-size:10px;color:#fde68a;font-weight:500;margin-top:2px">${esc(r.division)}</div>` : ''}</td>
                       <td><strong>${formatTk(r.amount)}</strong></td>
                       <td>${esc(r.paymentMethod || '—')}</td>
                       <td style="font-family:ui-monospace,monospace">${esc(r.senderNumber || '—')}</td>
@@ -12178,17 +13215,53 @@
               </table>`
             : `<p style="font-size:12.5px;color:#9a9aa2;margin:8px">No registrations match your filter.</p>`}
         </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:#a1a1aa">
+          <span>Showing <strong>${startIdx}–${endIdx}</strong> of <strong>${pg.total}</strong> matching registrations</span>
+          <div style="display:flex;gap:6px;align-items:center">
+            <button type="button" class="cms-btn" id="pay-prev"${pg.page <= 1 ? ' disabled' : ''}>&larr; Prev</button>
+            <span style="padding:0 6px;color:#e4e4e7">Page ${pg.page} / ${pg.totalPages}</span>
+            <button type="button" class="cms-btn" id="pay-next"${pg.page >= pg.totalPages ? ' disabled' : ''}>Next &rarr;</button>
+          </div>
+        </div>
         <div id="pay-rej-box"></div>`;
 
       const payQEl = document.getElementById('pay-q');
-      payQEl.addEventListener('input', e => { searchQ = e.target.value; draw(); });
+      payQEl.addEventListener('input', e => {
+        searchQ = e.target.value;
+        curPage = 1;
+        clearTimeout(searchDebounce);
+        searchDebounce = setTimeout(() => { void load(); }, 320);
+      });
       if (wasSearchFocused && payQEl) {
         payQEl.focus();
         try { if (selStart !== null && selEnd !== null) payQEl.setSelectionRange(selStart, selEnd); } catch (_) {}
       }
-      document.getElementById('pay-seg').addEventListener('change', e => { filterSeg = e.target.value; draw(); });
-      document.getElementById('pay-st').addEventListener('change', e => { filterSt = e.target.value; draw(); });
-      document.getElementById('pay-refresh').addEventListener('click', load);
+      document.getElementById('pay-seg').addEventListener('change', e => { filterSeg = e.target.value; curPage = 1; void load(); });
+      document.getElementById('pay-st').addEventListener('change', e => { filterSt = e.target.value; curPage = 1; void load(); });
+      document.getElementById('pay-ca').addEventListener('change', e => { filterCa = e.target.value; curPage = 1; void load(); });
+      document.getElementById('pay-size').addEventListener('change', e => { curPageSize = Number(e.target.value) || 50; curPage = 1; void load(); });
+      document.getElementById('pay-prev')?.addEventListener('click', () => { if (curPage > 1) { curPage -= 1; void load(); } });
+      document.getElementById('pay-next')?.addEventListener('click', () => { if (curPage < pg.totalPages) { curPage += 1; void load(); } });
+      document.getElementById('pay-export-csv')?.addEventListener('click', async (ev) => {
+        const expBtn = ev.currentTarget;
+        expBtn.disabled = true;
+        expBtn.textContent = 'Exporting…';
+        try {
+          await window.NDOBAC_AUTH.exportPaymentsCsv({
+            search: searchQ.trim(),
+            segment: filterSeg,
+            status: filterSt,
+            caCode: filterCa,
+          });
+          showToast('CSV exported successfully');
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : 'Export failed');
+        } finally {
+          expBtn.disabled = false;
+          expBtn.textContent = 'Export CSV';
+        }
+      });
+      document.getElementById('pay-refresh').addEventListener('click', () => { void load(); });
 
       root.querySelectorAll('[data-pay-ver]').forEach(btn => btn.addEventListener('click', async () => {
         btn.disabled = true;
@@ -12282,15 +13355,34 @@
     };
 
     const load = async () => {
+      const mySeq = ++reqSeq;
+      isLoading = true;
+      const refBtn = document.getElementById('pay-refresh');
+      if (refBtn) refBtn.textContent = 'Loading…';
       try {
-        lastData = await window.NDOBAC_AUTH.listPayments();
+        const res = await window.NDOBAC_AUTH.listPayments({
+          page: curPage,
+          pageSize: curPageSize,
+          search: searchQ.trim(),
+          segment: filterSeg,
+          status: filterSt,
+          caCode: filterCa,
+        });
+        if (mySeq !== reqSeq) return;
+        lastData = res;
+        if (res.pagination && res.pagination.page) curPage = res.pagination.page;
+        isLoading = false;
         draw();
       } catch (err) {
-        if (root) root.textContent = err instanceof Error ? err.message : 'Failed to load payments.';
+        if (mySeq !== reqSeq) return;
+        isLoading = false;
+        if (refBtn) refBtn.textContent = 'Refresh';
+        if (root && !lastData) root.textContent = err instanceof Error ? err.message : 'Failed to load payments.';
+        else showToast(err instanceof Error ? err.message : 'Failed to load payments.');
       }
     };
 
-    document.getElementById('pay-refresh')?.addEventListener('click', load);
+    document.getElementById('pay-refresh')?.addEventListener('click', () => { void load(); });
     await Promise.all([loadPm(), load()]);
   }
 
@@ -14295,6 +15387,31 @@
             </div>
           </div>
 
+          ${(() => {
+            const sigSegs = (d.segments || []).filter(s => s && String(s.category || '').toUpperCase().trim() === 'SIGNATURE');
+            if (!sigSegs.length) return '';
+            const sigHidden = sigSegs.every(s => s.revealSoon === true);
+            return `
+              <div class="cms-card" style="padding:14px 18px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+                <div>
+                  <div style="font-size:13px;font-weight:700;color:#fff">Signature Event Visibility</div>
+                  <div style="font-size:12px;color:#a1a1aa">${sigHidden ? 'Currently hidden &mdash; visitors see &ldquo;Reveal Soon&rdquo; and cannot register until you reveal it.' : 'Currently Revealed &mdash; visitors see full details, fee, and Register button.'}</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <span class="rbac-badge ${sigHidden ? 'pending' : 'sub'}">${sigHidden ? 'Reveal Soon' : 'Revealed'}</span>
+                  <button type="button" class="cms-btn ${sigHidden ? 'primary' : 'danger'}" id="n9sig-vis-toggle">${sigHidden ? 'Reveal Signature Event' : 'Set Reveal Soon'}</button>
+                </div>
+              </div>
+              <div class="cms-card">
+                <div class="cms-card-head"><h4>Reveal Soon Notice (Shown while Signature Event is Hidden)</h4></div>
+                <div class="cms-grid">
+                  <div class="cms-field"><label>Badge / Card Heading</label><input type="text" id="n9sig-rs-badge" value="${esc(d.sigRevealSoonBadge !== undefined ? d.sigRevealSoonBadge : 'Reveal Soon')}"></div>
+                  <div class="cms-field"><label>Filter Tab / Modal Title</label><input type="text" id="n9sig-rs-title" value="${esc(d.sigRevealSoonTitle !== undefined ? d.sigRevealSoonTitle : 'Signature Event \u2014 Reveal Soon')}"></div>
+                  <div class="cms-field full"><label>Teaser Message</label><textarea id="n9sig-rs-text" style="min-height:58px">${esc(d.sigRevealSoonText !== undefined ? d.sigRevealSoonText : 'Our flagship 9th NAF Signature Event details, rules, entry fee, and registration will be revealed here soon. Stay tuned!')}</textarea></div>
+                </div>
+              </div>`;
+          })()}
+
           <div class="cms-card">
             <div class="cms-card-head">
               <h4>Segments, Fees (TK) &amp; Full Details (${d.segments.length})</h4>
@@ -14304,8 +15421,11 @@
             ${d.segments.map((s, i) => `
               <div class="cms-item-box">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                  <strong style="color:#f4c76a;font-size:13.5px">${esc(s.num || String(i + 1).padStart(2, '0'))} &middot; ${esc(s.title)} &nbsp;(${formatTk(s.fee)})</strong>
-                  <button type="button" class="cms-btn danger" data-n9seg-del="${i}">Remove Segment</button>
+                  <strong style="color:#f4c76a;font-size:13.5px">${esc(s.num || String(i + 1).padStart(2, '0'))} &middot; ${esc(s.title)} &nbsp;(${formatTk(s.fee)})${s.revealSoon ? ' &middot; <span style="color:#fbbf24">Reveal Soon</span>' : ''}</strong>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                    <button type="button" class="cms-btn ${s.revealSoon ? 'primary' : ''}" data-n9seg-rs="${i}">${s.revealSoon ? 'Reveal Now' : 'Set Reveal Soon'}</button>
+                    <button type="button" class="cms-btn danger" data-n9seg-del="${i}">Remove Segment</button>
+                  </div>
                 </div>
                 <div class="cms-grid">
                   <div class="cms-field"><label>Number</label><input type="text" data-n9seg-num="${i}" value="${esc(s.num)}"></div>
@@ -14325,8 +15445,12 @@
                   <div class="cms-field"><label>Prize / Honors</label><input type="text" data-n9seg-prize="${i}" value="${esc(s.prize || '')}"></div>
                   <div class="cms-field"><label>Host Campus Override (optional)</label><input type="text" data-n9seg-camp="${i}" value="${esc(s.hostCampus || '')}" placeholder="Leave blank to use default"></div>
                   <div class="cms-field"><label>Rules Heading Override (optional)</label><input type="text" data-n9seg-rh="${i}" value="${esc(s.rulesHeading || '')}" placeholder="Leave blank to use default"></div>
-                  <div class="cms-field full"><label>Short Description</label><textarea data-n9seg-desc="${i}" style="min-height:58px">${esc(s.desc || '')}</textarea></div>
+                  <div class="cms-field full"><label>Short Description (Card)</label><textarea data-n9seg-desc="${i}" style="min-height:58px">${esc(s.desc || '')}</textarea></div>
+                  <div class="cms-field"><label>Modal Tagline (optional)</label><input type="text" data-n9seg-tag="${i}" value="${esc(s.tagline || '')}" placeholder="Shown under title in View Details"></div>
+                  <div class="cms-field"><label>Modal Closing Note (optional)</label><input type="text" data-n9seg-close="${i}" value="${esc(s.closingNote || '')}" placeholder="Optional closing sentence"></div>
+                  <div class="cms-field full"><label>Full Reveal Overview (optional — shown in View Details modal)</label><textarea data-n9seg-ddesc="${i}" style="min-height:68px" placeholder="Leave blank to reuse Short Description">${esc(s.detailDesc || '')}</textarea></div>
                   <div class="cms-field full"><label>Rules &amp; Guidelines (one rule per line)</label><textarea data-n9seg-rules="${i}" style="min-height:86px">${esc((s.rules || []).join('\n'))}</textarea></div>
+                  <div class="cms-field full"><label>Extra Modal Sections (optional — start headings with <code># </code>, then one bullet per line)</label><textarea data-n9seg-extra="${i}" style="min-height:110px" placeholder="# Categories&#10;Junior Division: Class 6-8&#10;Senior Division: Class 9-12">${esc((Array.isArray(s.extraSections) ? s.extraSections : []).map(sec => `# ${sec.heading}\n${(sec.items || []).join('\n')}`).join('\n\n'))}</textarea></div>
                 </div>
               </div>`).join('')}
           </div>`;
@@ -14504,6 +15628,22 @@
           await persistState('Stat removed'); renderNaf9(); renderCmsNaf();
         }));
       } else if (cmsNaf9Sub === 'segments') {
+        document.getElementById('n9sig-vis-toggle')?.addEventListener('click', async e => {
+          e.currentTarget.disabled = true;
+          const sigSegs = (d.segments || []).filter(s => s && String(s.category || '').toUpperCase().trim() === 'SIGNATURE');
+          const nextRevealSoon = !(sigSegs.length > 0 && sigSegs.every(s => s.revealSoon === true));
+          sigSegs.forEach(s => { s.revealSoon = nextRevealSoon; });
+          d.sigRevealRev = 1;
+          await persistState(nextRevealSoon ? 'Signature Event set to Reveal Soon' : 'Signature Event is now Revealed');
+          renderNaf9();
+          renderCmsNaf();
+        });
+        [['n9sig-rs-badge', v => d.sigRevealSoonBadge = v],
+         ['n9sig-rs-title', v => d.sigRevealSoonTitle = v],
+         ['n9sig-rs-text', v => d.sigRevealSoonText = v]].forEach(([id, fn]) => {
+          const el = document.getElementById(id);
+          if (el) el.addEventListener('input', e => { d.sigRevealRev = 1; fn(e.target.value); persistState(); renderNaf9(); });
+        });
         [['n9c-sk', v => d.segKicker = v], ['n9c-sti', v => d.segTitle = v],
          ['n9c-fa-lbl', v => d.filterAllLabel = v], ['n9c-fs-lbl', v => d.filterSoloLabel = v],
          ['n9c-fg-lbl', v => d.filterSigLabel = v], ['n9c-ft-lbl', v => d.filterTeamLabel = v],
@@ -14518,7 +15658,7 @@
         });
         document.getElementById('n9c-seg-add').addEventListener('click', async () => {
           const nextNum = String(d.segments.length + 1).padStart(2, '0');
-          d.segmentsRev = 3;
+          d.segmentsRev = 6;
           d.segments.push({
             id: 'seg-' + Date.now(),
             num: nextNum,
@@ -14529,24 +15669,63 @@
             prize: 'Official crests & certificates',
             hostCampus: '',
             rulesHeading: '',
+            tagline: '',
+            detailDesc: '',
+            closingNote: '',
             desc: 'Describe this segment here.',
-            rules: ['Add your first rule here.']
+            rules: ['Add your first rule here.'],
+            extraSections: []
           });
           await persistState('Segment added'); renderNaf9(); renderCmsNaf();
         });
-        cmsBody.querySelectorAll('[data-n9seg-num]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segNum].num = el.value; persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9seg-title]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segTitle].title = el.value; persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9seg-cat]').forEach(el => el.addEventListener('change', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segCat].category = el.value; persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9seg-fee]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segFee].fee = Math.max(0, Math.round(Number(el.value) || 0)); persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9seg-team]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segTeam].teamSize = el.value; persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9seg-prize]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segPrize].prize = el.value; persistState(); renderNaf9(); }));
-        cmsBody.querySelectorAll('[data-n9seg-camp]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segCamp].hostCampus = el.value; persistState(); }));
-        cmsBody.querySelectorAll('[data-n9seg-rh]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segRh].rulesHeading = el.value; persistState(); }));
-        cmsBody.querySelectorAll('[data-n9seg-desc]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 3; d.segments[+el.dataset.n9segDesc].desc = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-num]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 6; d.segments[+el.dataset.n9segNum].num = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-title]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 6; d.segments[+el.dataset.n9segTitle].title = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-cat]').forEach(el => el.addEventListener('change', () => { d.segmentsRev = 6; d.segments[+el.dataset.n9segCat].category = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-fee]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 6; d.segments[+el.dataset.n9segFee].fee = Math.max(0, Math.round(Number(el.value) || 0)); persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-team]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 6; d.segments[+el.dataset.n9segTeam].teamSize = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-prize]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 6; d.segments[+el.dataset.n9segPrize].prize = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-camp]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 6; d.segments[+el.dataset.n9segCamp].hostCampus = el.value; persistState(); }));
+        cmsBody.querySelectorAll('[data-n9seg-rh]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 6; d.segments[+el.dataset.n9segRh].rulesHeading = el.value; persistState(); }));
+        cmsBody.querySelectorAll('[data-n9seg-desc]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 6; d.segments[+el.dataset.n9segDesc].desc = el.value; persistState(); renderNaf9(); }));
+        cmsBody.querySelectorAll('[data-n9seg-tag]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 6; d.segments[+el.dataset.n9segTag].tagline = el.value; persistState(); }));
+        cmsBody.querySelectorAll('[data-n9seg-close]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 6; d.segments[+el.dataset.n9segClose].closingNote = el.value; persistState(); }));
+        cmsBody.querySelectorAll('[data-n9seg-ddesc]').forEach(el => el.addEventListener('input', () => { d.segmentsRev = 6; d.segments[+el.dataset.n9segDdesc].detailDesc = el.value; persistState(); }));
         cmsBody.querySelectorAll('[data-n9seg-rules]').forEach(el => el.addEventListener('input', () => {
-          d.segmentsRev = 3;
+          d.segmentsRev = 6;
           d.segments[+el.dataset.n9segRules].rules = el.value.split('\n').map(x => x.trim()).filter(Boolean);
           persistState();
+        }));
+        cmsBody.querySelectorAll('[data-n9seg-extra]').forEach(el => el.addEventListener('input', () => {
+          d.segmentsRev = 6;
+          const sections = [];
+          let current = null;
+          el.value.split('\n').forEach(line => {
+            const t = line.trim();
+            if (!t) return;
+            if (t.startsWith('#')) {
+              const heading = t.replace(/^#+\s*/, '').trim();
+              if (heading) {
+                current = { heading, items: [] };
+                sections.push(current);
+              }
+            } else {
+              if (!current) {
+                current = { heading: 'Details', items: [] };
+                sections.push(current);
+              }
+              current.items.push(t.replace(/^[•\-*]\s*/, ''));
+            }
+          });
+          d.segments[+el.dataset.n9segExtra].extraSections = sections.filter(sec => sec.items.length);
+          persistState();
+        }));
+        cmsBody.querySelectorAll('[data-n9seg-rs]').forEach(btn => btn.addEventListener('click', async () => {
+          const s = d.segments[+btn.dataset.n9segRs];
+          if (!s) return;
+          s.revealSoon = !(s.revealSoon === true);
+          d.sigRevealRev = 1;
+          await persistState(s.revealSoon ? `"${s.title}" set to Reveal Soon` : `"${s.title}" is now Revealed`);
+          renderNaf9(); renderCmsNaf();
         }));
         cmsBody.querySelectorAll('[data-n9seg-del]').forEach(btn => btn.addEventListener('click', async () => {
           if (btn.dataset.armed !== '1') {
@@ -14555,7 +15734,7 @@
             setTimeout(() => { if (btn) { btn.dataset.armed = '0'; btn.textContent = 'Remove Segment'; } }, 3500);
             return;
           }
-          d.segmentsRev = 3;
+          d.segmentsRev = 6;
           d.segments.splice(+btn.dataset.n9segDel, 1);
           await persistState('Segment removed'); renderNaf9(); renderCmsNaf();
         }));
@@ -15264,7 +16443,7 @@
           if (n9.countdownLeft === 'Indoor & Outdoor National Arenas') {
             n9.countdownLeft = DEFAULT_STATE.naf9.countdownLeft;
           }
-          n9.segmentsRev = 3;
+          n9.segmentsRev = 6;
           changed = true;
         } else if (Number(n9.segmentsRev) < 3) {
           if (!Array.isArray(n9.segments)) n9.segments = [];
@@ -15286,6 +16465,37 @@
           n9.segmentsRev = 3;
           changed = true;
         }
+        if (Number(n9.segmentsRev) < 6) {
+          if (Array.isArray(n9.segments)) {
+            const revealIds = Number(n9.segmentsRev) < 4
+              ? ['pin-point-on-map', 'blitzball', 'survival-saga', 'glyph-matrix', 'obstacle-ground', 'tetris', 'bingo', 'tic-tac-toe', 'pacman', 'lensation']
+              : Number(n9.segmentsRev) < 5
+                ? ['survival-saga', 'glyph-matrix', 'obstacle-ground', 'tetris', 'bingo', 'tic-tac-toe', 'pacman', 'lensation']
+                : ['lensation'];
+            revealIds.forEach(rid => {
+              const defSeg = DEFAULT_STATE.naf9.segments.find(s => s.id === rid);
+              if (!defSeg) return;
+              const idx = n9.segments.findIndex(s => s && (s.id === rid || String(s.title || '').trim().toLowerCase() === defSeg.title.toLowerCase()));
+              if (idx >= 0) {
+                const existing = n9.segments[idx];
+                n9.segments[idx] = {
+                  ...existing,
+                  teamSize: defSeg.teamSize,
+                  prize: defSeg.prize,
+                  tagline: defSeg.tagline || '',
+                  desc: defSeg.desc,
+                  detailDesc: defSeg.detailDesc || '',
+                  rulesHeading: defSeg.rulesHeading || '',
+                  rules: clone(defSeg.rules || []),
+                  extraSections: clone(defSeg.extraSections || []),
+                  closingNote: defSeg.closingNote || ''
+                };
+              }
+            });
+          }
+          n9.segmentsRev = 6;
+          changed = true;
+        }
         if (!Number(n9.scheduleRev) || Number(n9.scheduleRev) < 3) {
           const curSched = Array.isArray(n9.schedule) ? n9.schedule : [];
           const isPlaceholderSched = !curSched.length || curSched.some(d => d && (d.title === 'Opening Ceremony & Qualifiers' || d.title === 'Championship Finals & Closing'));
@@ -15295,6 +16505,20 @@
           }
           if (n9.scheduleVisible === undefined) n9.scheduleVisible = false;
           n9.scheduleRev = 3;
+          changed = true;
+        }
+        if (!Number(n9.sigRevealRev) || Number(n9.sigRevealRev) < 1) {
+          if (Array.isArray(n9.segments)) {
+            n9.segments.forEach(s => {
+              if (s && (s.id === 'operation-la-signora' || String(s.category || '').toUpperCase().trim() === 'SIGNATURE')) {
+                if (s.revealSoon === undefined) s.revealSoon = true;
+              }
+            });
+          }
+          if (n9.sigRevealSoonBadge === undefined) n9.sigRevealSoonBadge = DEFAULT_STATE.naf9.sigRevealSoonBadge;
+          if (n9.sigRevealSoonTitle === undefined) n9.sigRevealSoonTitle = DEFAULT_STATE.naf9.sigRevealSoonTitle;
+          if (n9.sigRevealSoonText === undefined) n9.sigRevealSoonText = DEFAULT_STATE.naf9.sigRevealSoonText;
+          n9.sigRevealRev = 1;
           changed = true;
         }
         return changed;
@@ -15336,32 +16560,42 @@
             });
           }
         });
-        const migrateAlumni2024 = (al) => {
+        const migrateAlumniSession = (al, defId, aliases, beforeId) => {
           if (!al || !Array.isArray(al.sessions)) return false;
-          const def24 = DEFAULT_STATE.alumni.sessions.find(s => s.id === '2024-2025');
-          if (!def24) return false;
-          const idx = al.sessions.findIndex(s => s && (s.id === '2024-2025' || s.id === '2024\u20132025' || s.id === '24-25' || s.id === '2024-25'));
+          const defSession = DEFAULT_STATE.alumni.sessions.find(s => s.id === defId);
+          if (!defSession) return false;
+          const idx = al.sessions.findIndex(s => s && aliases.includes(s.id));
           if (idx === -1) {
-            const insertAt = al.sessions.findIndex(s => s && s.id === '2025-2026');
-            if (insertAt >= 0) al.sessions.splice(insertAt, 0, clone(def24));
-            else al.sessions.push(clone(def24));
+            const insertAt = beforeId ? al.sessions.findIndex(s => s && s.id === beforeId) : -1;
+            if (insertAt >= 0) al.sessions.splice(insertAt, 0, clone(defSession));
+            else al.sessions.push(clone(defSession));
             return true;
           }
           const cur = al.sessions[idx];
           const members = Array.isArray(cur.members) ? cur.members : [];
           const onlyPlaceholders = members.length === 0 || members.every(m => !m || (!m.photo && (!m.name || m.name === 'Add Member Name')));
           if (onlyPlaceholders) {
-            cur.members = clone(def24.members);
+            cur.members = clone(defSession.members);
             return true;
           }
           return false;
+        };
+        const migrateAlumniDefaults = (al) => {
+          const m21 = migrateAlumniSession(al, '2021-2022', ['2021-2022', '2021\u20132022', '21-22', '2021-22'], '2022-2023');
+          const m23 = migrateAlumniSession(al, '2023-2024', ['2023-2024', '2023\u20132024', '23-24', '2023-24'], '2024-2025');
+          const m24 = migrateAlumniSession(al, '2024-2025', ['2024-2025', '2024\u20132025', '24-25', '2024-25'], '2025-2026');
+          return m21 || m23 || m24;
         };
 
         if (saved.alumni && saved.alumni.kicker === 'OBAC Past Committees') {
           saved.alumni.kicker = 'NDOBAC Past Committees';
           migrated = true;
         }
-        if (saved.alumni && migrateAlumni2024(saved.alumni)) {
+        if (saved.alumni && saved.alumni.subtitle === 'Former committee leaders and trail stewards preserved session by session, from 2022\u20132023 onward.') {
+          saved.alumni.subtitle = 'Former committee leaders and trail stewards preserved session by session, from 2021\u20132022 onward.';
+          migrated = true;
+        }
+        if (saved.alumni && migrateAlumniDefaults(saved.alumni)) {
           migrated = true;
         }
         if (saved.home.footerBrandTitle === 'OBAC') {
@@ -15465,21 +16699,28 @@
                 normalized['naf-9'] = val;
               } else if (k === 'alumni') {
                 if (val.kicker === 'OBAC Past Committees') val.kicker = 'NDOBAC Past Committees';
-                const def24 = DEFAULT_STATE.alumni.sessions.find(s => s.id === '2024-2025');
-                if (def24 && Array.isArray(val.sessions)) {
-                  const idx = val.sessions.findIndex(s => s && (s.id === '2024-2025' || s.id === '2024\u20132025' || s.id === '24-25' || s.id === '2024-25'));
+                if (val.subtitle === 'Former committee leaders and trail stewards preserved session by session, from 2022\u20132023 onward.') {
+                  val.subtitle = 'Former committee leaders and trail stewards preserved session by session, from 2021\u20132022 onward.';
+                }
+                const cloudMigrate = (defId, aliases, beforeId) => {
+                  const defS = DEFAULT_STATE.alumni.sessions.find(s => s.id === defId);
+                  if (!defS || !Array.isArray(val.sessions)) return;
+                  const idx = val.sessions.findIndex(s => s && aliases.includes(s.id));
                   if (idx === -1) {
-                    const insertAt = val.sessions.findIndex(s => s && s.id === '2025-2026');
-                    if (insertAt >= 0) val.sessions.splice(insertAt, 0, clone(def24));
-                    else val.sessions.push(clone(def24));
+                    const insertAt = beforeId ? val.sessions.findIndex(s => s && s.id === beforeId) : -1;
+                    if (insertAt >= 0) val.sessions.splice(insertAt, 0, clone(defS));
+                    else val.sessions.push(clone(defS));
                   } else {
                     const cur = val.sessions[idx];
                     const members = Array.isArray(cur.members) ? cur.members : [];
                     if (members.length === 0 || members.every(m => !m || (!m.photo && (!m.name || m.name === 'Add Member Name')))) {
-                      cur.members = clone(def24.members);
+                      cur.members = clone(defS.members);
                     }
                   }
-                }
+                };
+                cloudMigrate('2021-2022', ['2021-2022', '2021\u20132022', '21-22', '2021-22'], '2022-2023');
+                cloudMigrate('2023-2024', ['2023-2024', '2023\u20132024', '23-24', '2023-24'], '2024-2025');
+                cloudMigrate('2024-2025', ['2024-2025', '2024\u20132025', '24-25', '2024-25'], '2025-2026');
                 normalized['alumni'] = val;
               } else if (k === '__site_pages__' || k.startsWith('custom-') || k.startsWith('naf-') || ['about', 'administration', 'partners', 'gallery', 'indoor-outdoor', 'tour'].includes(k)) {
                 normalized[k] = val;

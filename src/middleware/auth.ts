@@ -2,7 +2,34 @@ import type { Request, Response, NextFunction } from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { adminAuth } from '../lib/firebase-admin.ts';
 import { syncAuthenticatedUser } from '../db/access.ts';
+import { isPgAuthError } from '../db/index.ts';
 import type { UserRole } from '../db/schema.ts';
+
+const isProd = process.env['NODE_ENV'] === 'production';
+
+function respondSyncError(res: Response, error: unknown): void {
+  const message = error instanceof Error ? error.message : '';
+  if (message.includes('already bound to another identity')) {
+    res.status(409).json({
+      error: 'This email address is already linked to a different sign-in account.',
+      code: 'EMAIL_IDENTITY_CONFLICT',
+    });
+    return;
+  }
+  if (isPgAuthError(error) || message.includes('Database password authentication failed')) {
+    res.status(503).json({
+      error: isProd
+        ? 'Sign-in succeeded, but the database is temporarily unavailable. Please try again shortly.'
+        : 'Sign-in succeeded, but database password authentication failed. Check Cloud SQL credentials and restart.',
+      code: 'DB_AUTH_FAILED',
+    });
+    return;
+  }
+  res.status(503).json({
+    error: 'Sign-in succeeded, but the server could not load your account right now. Please try again shortly.',
+    code: 'DB_UNAVAILABLE',
+  });
+}
 
 export interface DbUserRecord {
   id: number;
@@ -74,22 +101,32 @@ export const requireAuth = async (
     return;
   }
 
-  // 1. Try Firebase ID token first (Email/Password, Google, or Firebase Facebook)
+  // 1. Verify Firebase ID token first (Email/Password, Google, or Firebase Facebook)
+  let decoded: DecodedIdToken | null = null;
+  let firebaseVerifyError: unknown = null;
   try {
-    const decoded = await adminAuth.verifyIdToken(token);
+    decoded = await adminAuth.verifyIdToken(token);
+  } catch (err) {
+    firebaseVerifyError = err;
+    decoded = null;
+  }
+
+  if (decoded) {
     req.user = decoded;
     req.signInProvider = decoded.firebase?.sign_in_provider || 'firebase';
-    const dbUser = await syncAuthenticatedUser(
-      decoded.uid,
-      decoded.email ?? '',
-      typeof decoded.name === 'string' ? decoded.name : '',
-      decoded.email_verified === true,
-    );
-    req.dbUser = dbUser;
-    next();
+    try {
+      const dbUser = await syncAuthenticatedUser(
+        decoded.uid,
+        decoded.email ?? '',
+        typeof decoded.name === 'string' ? decoded.name : '',
+        decoded.email_verified === true,
+      );
+      req.dbUser = dbUser;
+      next();
+    } catch (syncError) {
+      respondSyncError(res, syncError);
+    }
     return;
-  } catch {
-    // Fall through to Supabase Auth check if configured
   }
 
   // 2. Try Supabase Auth access token (Facebook OAuth via Supabase)
@@ -103,9 +140,35 @@ export const requireAuth = async (
       req.dbUser = dbUser;
       req.signInProvider = 'supabase';
       next();
-      return;
     } catch (error) {
       console.error('Supabase user sync error:', error);
+      respondSyncError(res, error);
+    }
+    return;
+  }
+
+  if (firebaseVerifyError) {
+    const code =
+      typeof firebaseVerifyError === 'object' && 'code' in firebaseVerifyError
+        ? String((firebaseVerifyError as { code?: unknown }).code || '')
+        : '';
+    const msg =
+      firebaseVerifyError instanceof Error
+        ? firebaseVerifyError.message
+        : String(firebaseVerifyError);
+    console.warn('Firebase verifyIdToken failed:', code || 'unknown', msg.slice(0, 220));
+    if (!isProd) {
+      const detail =
+        /incorrect "aud"|incorrect "iss"|audience/i.test(msg)
+          ? 'FIREBASE_PROJECT_ID does not match your Firebase client project.'
+          : code === 'auth/id-token-expired'
+            ? 'Your sign-in token expired. Please sign in again.'
+            : msg.slice(0, 140);
+      res.status(401).json({
+        error: `Unauthorized: Invalid or expired session. (${detail})`,
+        code: code || 'INVALID_SESSION',
+      });
+      return;
     }
   }
 
@@ -125,6 +188,28 @@ export const requireGoogleSignIn = (
     res.status(403).json({
       error: 'Google Sign-In required: Please sign in with your verified Google account to access Campus Ambassador registration.',
       code: 'GOOGLE_SIGNIN_REQUIRED',
+    });
+    return;
+  }
+  next();
+};
+
+export const requireCaAccount = (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+): void => {
+  const isGoogle =
+    req.signInProvider === 'google.com' &&
+    Boolean(req.user?.email) &&
+    req.user?.email_verified === true;
+  const isEmailPassword =
+    req.signInProvider === 'password' &&
+    Boolean(req.user?.email && req.user.email.includes('@'));
+  if (!isGoogle && !isEmailPassword) {
+    res.status(403).json({
+      error: 'Please sign in with your Email & Password or Google account to access Campus Ambassador registration.',
+      code: 'CA_SIGNIN_REQUIRED',
     });
     return;
   }

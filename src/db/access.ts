@@ -1,5 +1,5 @@
 import { desc, eq } from 'drizzle-orm';
-import { db } from './index.ts';
+import { db, getSafeDbTargetLabel, isPgAuthError } from './index.ts';
 import {
   accessRequests,
   ALLOWED_SECTION_KEYS,
@@ -196,6 +196,15 @@ export async function syncAuthenticatedUser(
 
     return result[0];
   } catch (error) {
+    if (isPgAuthError(error)) {
+      console.error(
+        `Database authentication failed during user sync (${getSafeDbTargetLabel()}). Check Cloud SQL credentials and restart.`,
+      );
+      throw new Error(
+        'Database password authentication failed. Check Cloud SQL credentials and restart.',
+        { cause: error },
+      );
+    }
     console.error('Database user sync failed:', error);
     throw new Error('Failed to verify account access. Please try again.', { cause: error });
   }
@@ -350,6 +359,15 @@ export async function getAllSiteSections() {
   try {
     return await db.select().from(siteSections).limit(100);
   } catch (error) {
+    if (isPgAuthError(error)) {
+      console.error(
+        `Database authentication failed while loading site sections (${getSafeDbTargetLabel()}). Check Cloud SQL credentials and restart.`,
+      );
+      throw new Error(
+        'Database password authentication failed. Check Cloud SQL credentials and restart.',
+        { cause: error },
+      );
+    }
     console.error('Failed to fetch site sections:', error);
     throw new Error('Failed to load site content.', { cause: error });
   }

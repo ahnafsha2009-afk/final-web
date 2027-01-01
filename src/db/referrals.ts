@@ -1,5 +1,5 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import { db, primaryPool } from './index.ts';
+import { db } from './index.ts';
 import {
   caRegistrations,
   clubMemberReferrals,
@@ -66,89 +66,18 @@ let ensurePromise: Promise<void> | null = null;
 export async function ensureReferralSchemaReady(): Promise<void> {
   if (!ensurePromise) {
     ensurePromise = (async () => {
-      const client = await primaryPool.connect();
       try {
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS public.referral_points_settings (
-            id integer PRIMARY KEY CHECK (id = 1),
-            solo_points integer NOT NULL DEFAULT 3 CHECK (solo_points >= 0 AND solo_points <= 1000),
-            paid_event_points integer NOT NULL DEFAULT 10 CHECK (paid_event_points >= 0 AND paid_event_points <= 1000),
-            free_event_points integer NOT NULL DEFAULT 0 CHECK (free_event_points >= 0 AND free_event_points <= 1000),
-            point_mode text NOT NULL DEFAULT 'max' CHECK (point_mode IN ('max', 'stack', 'category_only')),
-            ca_ref_placeholder text NOT NULL DEFAULT 'e.g. NDC-2027-XXXX (optional)',
-            ca_ref_comment text NOT NULL DEFAULT 'Optional: Enter your Campus Ambassador referral code.',
-            club_member_placeholder text NOT NULL DEFAULT 'Club member full name (optional)',
-            club_member_comment text NOT NULL DEFAULT 'Optional: Referred by an NDOBAC club member? Write their full name.',
-            updated_by text NOT NULL DEFAULT '',
-            updated_at timestamptz NOT NULL DEFAULT now()
-          )
-        `);
-        await client.query(`
-          INSERT INTO public.referral_points_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING
-        `);
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS public.club_member_referrals (
-            id serial PRIMARY KEY,
-            normalized_name text NOT NULL UNIQUE,
-            member_name text NOT NULL,
-            referral_count integer NOT NULL DEFAULT 0 CHECK (referral_count >= 0),
-            total_points integer NOT NULL DEFAULT 0 CHECK (total_points >= 0),
-            segments jsonb NOT NULL DEFAULT '[]'::jsonb,
-            created_at timestamptz NOT NULL DEFAULT now(),
-            updated_at timestamptz NOT NULL DEFAULT now()
-          )
-        `);
-        await client.query(`
-          ALTER TABLE public.naf9_registrations
-            ADD COLUMN IF NOT EXISTS ca_referral_code text NOT NULL DEFAULT '',
-            ADD COLUMN IF NOT EXISTS club_member_ref text NOT NULL DEFAULT '',
-            ADD COLUMN IF NOT EXISTS referral_status text NOT NULL DEFAULT 'none',
-            ADD COLUMN IF NOT EXISTS awarded_points integer NOT NULL DEFAULT 0,
-            ADD COLUMN IF NOT EXISTS points_awarded_at timestamptz
-        `);
-        await client.query(`
-          ALTER TABLE public.ca_registrations
-            ADD COLUMN IF NOT EXISTS referral_count integer NOT NULL DEFAULT 0,
-            ADD COLUMN IF NOT EXISTS total_points integer NOT NULL DEFAULT 0
-        `);
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS public.referral_point_ledger (
-            id serial PRIMARY KEY,
-            registration_id integer NOT NULL UNIQUE REFERENCES public.naf9_registrations(id) ON DELETE CASCADE,
-            reg_id text NOT NULL,
-            ca_registration_id integer REFERENCES public.ca_registrations(id) ON DELETE SET NULL,
-            ca_referral_code text NOT NULL DEFAULT '',
-            club_member_norm text NOT NULL DEFAULT '',
-            club_member_name text NOT NULL DEFAULT '',
-            segment_title text NOT NULL DEFAULT '',
-            amount integer NOT NULL DEFAULT 0,
-            is_solo boolean NOT NULL DEFAULT false,
-            points_awarded integer NOT NULL DEFAULT 0 CHECK (points_awarded >= 0),
-            point_mode_used text NOT NULL DEFAULT 'max' CHECK (point_mode_used IN ('max', 'stack', 'category_only')),
-            awarded_at timestamptz NOT NULL DEFAULT now()
-          )
-        `);
-        await client.query(`ALTER TABLE public.referral_points_settings ENABLE ROW LEVEL SECURITY`).catch(() => {});
-        await client.query(`ALTER TABLE public.club_member_referrals ENABLE ROW LEVEL SECURITY`).catch(() => {});
-        await client.query(`ALTER TABLE public.referral_point_ledger ENABLE ROW LEVEL SECURITY`).catch(() => {});
-        await client.query(`
-          DO $$
-          DECLARE r text;
-          BEGIN
-            REVOKE ALL ON TABLE public.referral_points_settings FROM PUBLIC;
-            REVOKE ALL ON TABLE public.club_member_referrals FROM PUBLIC;
-            REVOKE ALL ON TABLE public.referral_point_ledger FROM PUBLIC;
-            FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
-              IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
-                EXECUTE format('REVOKE ALL ON TABLE public.referral_points_settings FROM %I;', r);
-                EXECUTE format('REVOKE ALL ON TABLE public.club_member_referrals FROM %I;', r);
-                EXECUTE format('REVOKE ALL ON TABLE public.referral_point_ledger FROM %I;', r);
-              END IF;
-            END LOOP;
-          END $$;
-        `).catch(() => {});
-      } finally {
-        client.release();
+        await db.insert(referralPointsSettings).values({ id: 1 }).onConflictDoNothing();
+      } catch (err) {
+        // Ignore transient or read-only errors; callers already fall back to defaults
+        // and schema DDL is managed via Drizzle migrations (cloudsql.UpdateSchema).
+        const code =
+          err && typeof err === 'object' && 'code' in err
+            ? String((err as { code?: unknown }).code || '')
+            : '';
+        if (code === '42P01') {
+          throw err;
+        }
       }
     })().catch((err) => {
       ensurePromise = null;
@@ -352,6 +281,48 @@ export async function validateOptionalCaReferralCode(raw: unknown): Promise<stri
     throw new Error('Invalid or inactive Campus Ambassador referral code. Leave it blank if you do not have one.');
   }
   return match.caCode;
+}
+
+export interface CaCodeVerifyResult {
+  valid: boolean;
+  code: string;
+  caName?: string;
+  institution?: string;
+  message?: string;
+}
+
+/**
+ * STRICTLY PUBLIC real-time check for the registration form "Verify" button.
+ * Returns only the normalized code, ambassador name, and institution — never
+ * email, phone, photo, referral counts, or points.
+ */
+export async function verifyCaReferralCodePublic(raw: unknown): Promise<CaCodeVerifyResult> {
+  const code = sanitizeCaReferralCode(raw);
+  if (!code) {
+    return { valid: false, code: '', message: 'Please enter a CA code to verify, or leave it blank.' };
+  }
+  if (!/^[A-Z0-9-]{3,48}$/.test(code)) {
+    return { valid: false, code, message: 'Invalid CA code' };
+  }
+  const [match] = await db
+    .select({
+      caCode: caRegistrations.caCode,
+      fullName: caRegistrations.fullName,
+      institutionName: caRegistrations.institutionName,
+    })
+    .from(caRegistrations)
+    .where(and(eq(caRegistrations.caCode, code), eq(caRegistrations.status, 'selected')))
+    .limit(1);
+
+  if (!match || !match.caCode) {
+    return { valid: false, code, message: 'Invalid CA code' };
+  }
+  return {
+    valid: true,
+    code: match.caCode,
+    caName: match.fullName,
+    institution: match.institutionName,
+  };
 }
 
 export function computeReferralPoints(

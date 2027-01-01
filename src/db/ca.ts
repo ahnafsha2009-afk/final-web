@@ -7,6 +7,8 @@ import { sendCaSelectionEmail } from '../lib/mailer.ts';
 import { getCaReferralStatsMapAdmin, type CaReferralStats } from './referrals.ts';
 import {
   buildStandardizedFileName,
+  detectSafeImageMimeFromMagicBytes,
+  generateUuidStorageName,
   normalizeDriveUploadResult,
   sanitizeFileSize,
   sanitizeMimeType,
@@ -509,35 +511,8 @@ export function deriveInstitutionCode(institutionName: string): string {
 
 export function generateCaCode(instCode: string): string {
   const cleanCode = (instCode || 'GEN').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'GEN';
-  const random3 = String(crypto.randomInt(0, 1000)).padStart(3, '0');
-  return `NAF9-CA-${cleanCode}-${random3}`;
-}
-
-function detectImageMagicMime(buf: Buffer): 'image/jpeg' | 'image/png' | 'image/webp' | null {
-  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    return 'image/jpeg';
-  }
-  if (
-    buf.length >= 8 &&
-    buf[0] === 0x89 &&
-    buf[1] === 0x50 &&
-    buf[2] === 0x4e &&
-    buf[3] === 0x47 &&
-    buf[4] === 0x0d &&
-    buf[5] === 0x0a &&
-    buf[6] === 0x1a &&
-    buf[7] === 0x0a
-  ) {
-    return 'image/png';
-  }
-  if (
-    buf.length >= 12 &&
-    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    buf.subarray(8, 12).toString('ascii') === 'WEBP'
-  ) {
-    return 'image/webp';
-  }
-  return null;
+  const random4 = String(crypto.randomInt(0, 10000)).padStart(4, '0');
+  return `NAF9-CA-${cleanCode}-${random4}`;
 }
 
 export function parseValidatedPhoto(
@@ -577,9 +552,12 @@ export function parseValidatedPhoto(
     throw new Error('Applicant photo must be 2 MB or smaller.');
   }
 
-  const detected = detectImageMagicMime(buf);
-  if (!detected) {
+  const detected = detectSafeImageMimeFromMagicBytes(buf);
+  if (detected !== 'image/jpeg' && detected !== 'image/png' && detected !== 'image/webp') {
     throw new Error('Invalid image file. Only genuine JPG, PNG, or WebP photos are allowed.');
+  }
+  if (declaredMime && declaredMime !== detected) {
+    throw new Error('Uploaded photo content does not match its declared file type.');
   }
 
   return { buffer: buf, mime: detected };
@@ -1283,12 +1261,7 @@ export async function registerCampusAmbassador(
     photoData = photo.buffer;
     photoMime = photo.mime;
     photoFileSize = photo.buffer.length;
-    photoFileName = buildStandardizedFileName({
-      name: fullName,
-      institution: institutionName,
-      label: 'CA',
-      mimeType: photo.mime,
-    });
+    photoFileName = generateUuidStorageName(photo.mime, 'jpg');
   } else {
     throw new Error('Your picture is required.');
   }
@@ -1543,12 +1516,7 @@ export async function updateMyCaRegistration(
     nextPhotoUrl = '';
     nextPhotoDirectUrl = '';
     nextPhotoFileSize = parsed.buffer.length;
-    nextPhotoFileName = buildStandardizedFileName({
-      name: fullName,
-      institution: existing.institutionName,
-      label: 'CA',
-      mimeType: parsed.mime,
-    });
+    nextPhotoFileName = generateUuidStorageName(parsed.mime, 'jpg');
   } else if (!nextPhotoUrl && !nextPhotoDirectUrl && (!nextPhotoData || nextPhotoData.length === 0)) {
     throw new Error('Applicant picture is required.');
   }

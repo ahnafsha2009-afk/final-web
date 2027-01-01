@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS "naf9_registrations" (
   "participant_name" text NOT NULL,
   "institution_name" text NOT NULL,
   "class_batch" text NOT NULL DEFAULT '',
+  "division" text NOT NULL DEFAULT '',
   "phone" text NOT NULL DEFAULT '',
   "segment_id" text NOT NULL,
   "segment_title" text NOT NULL,
@@ -347,11 +348,19 @@ DECLARE
     'naf9_registrations',
     'naf9_submissions',
     'payment_methods',
-    'ca_registrations'
+    'ca_registrations',
+    'scanner_operators',
+    'scanner_sessions',
+    'scanner_verifications',
+    'gate_checkins',
+    'referral_points_settings',
+    'club_member_referrals',
+    'referral_point_ledger'
   ];
 BEGIN
   FOREACH tbl IN ARRAY core_tables LOOP
     IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = tbl) THEN
+      EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', tbl);
       EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC;', tbl);
       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
         EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon;', tbl);

@@ -829,26 +829,79 @@ export async function createParticipantPass(input: CreateParticipantInput) {
   throw new Error('Failed to generate unique ticket ID.');
 }
 
-export async function listParticipantsForAdmin() {
-  await ensureTicketSecurityColumns();
-  const rows = await db
-    .select()
-    .from(participants)
-    .orderBy(desc(participants.createdAt))
-    .limit(200);
+export interface AdminParticipantsQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  status?: string;
+}
 
-  let checkedIn = 0;
-  let pending = 0;
-  for (const r of rows) {
-    if (r.status === 'checked_in') checkedIn++;
-    else if (r.status !== 'cancelled') pending++;
+export async function listParticipantsForAdmin(query: AdminParticipantsQuery = {}) {
+  await ensureTicketSecurityColumns();
+  const rawPage = Number(query.page);
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const rawSize = Number(query.pageSize);
+  const allowedSizes = [25, 50, 100];
+  const pageSize = allowedSizes.includes(rawSize) ? rawSize : 50;
+  const offset = (page - 1) * pageSize;
+
+  const conditions = [];
+  const status = (query.status || '').trim().toLowerCase();
+  if (status === 'pending' || status === 'verified' || status === 'checked_in' || status === 'cancelled') {
+    conditions.push(eq(participants.status, status));
   }
+  const search = (query.search || '').trim();
+  if (search) {
+    const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
+    conditions.push(
+      or(
+        ilike(participants.ticketId, pattern),
+        ilike(participants.regId, pattern),
+        ilike(participants.participantName, pattern),
+        ilike(participants.institutionName, pattern),
+        ilike(participants.email, pattern),
+        ilike(participants.phone, pattern),
+      )!,
+    );
+  }
+  const whereClause = conditions.length ? and(...conditions) : undefined;
+
+  const [statRows, totalMatchRows, rows] = await Promise.all([
+    db
+      .select({
+        total: sql<number>`count(*)::int`,
+        checkedIn: sql<number>`count(*) filter (where ${participants.status} = 'checked_in')::int`,
+        pending: sql<number>`count(*) filter (where ${participants.status} not in ('checked_in', 'cancelled'))::int`,
+      })
+      .from(participants),
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(participants)
+      .where(whereClause),
+    db
+      .select()
+      .from(participants)
+      .where(whereClause)
+      .orderBy(desc(participants.createdAt), desc(participants.id))
+      .limit(pageSize)
+      .offset(offset),
+  ]);
+
+  const st = statRows[0];
+  const filteredTotal = Number(totalMatchRows[0]?.total) || 0;
+  const totalPages = Math.max(1, Math.ceil(filteredTotal / pageSize));
 
   return {
     stats: {
-      total: rows.length,
-      checkedIn,
-      pending,
+      total: Number(st?.total) || 0,
+      checkedIn: Number(st?.checkedIn) || 0,
+      pending: Number(st?.pending) || 0,
+    },
+    pagination: {
+      page: Math.min(page, totalPages),
+      pageSize,
+      total: filteredTotal,
+      totalPages,
     },
     participants: rows.map(formatPass),
   };

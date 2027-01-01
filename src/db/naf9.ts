@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import QRCode from 'qrcode';
-import { and, asc, desc, eq, inArray, ne, or } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { db, ensureTicketSecurityColumns, primaryPool } from './index.ts';
 import {
   naf9Registrations,
@@ -13,9 +13,12 @@ import {
 import { logAuditEvent } from './access.ts';
 import { generateQrJti, signOpaqueQrJti } from '../lib/qr-sign.ts';
 import { sendEventTicketEmail } from '../lib/mailer.ts';
+import { resolveAuthoritativeDivision } from '../lib/naf9-division.ts';
 import {
   assertSafeUploadMimeType,
   buildStandardizedFileName,
+  detectSafeImageMimeFromMagicBytes,
+  generateUuidStorageName,
   normalizeDriveUploadResult,
   sanitizeFileSize,
   sanitizeMimeType,
@@ -881,11 +884,23 @@ function mapPgUniqueError(err: unknown): never {
   throw err;
 }
 
+export class SegmentUnavailableError extends Error {
+  statusCode = 403 as const;
+  code = 'SEGMENT_UNAVAILABLE' as const;
+
+  constructor(message: string) {
+    super(message);
+  }
+}
+
 interface CatalogSegmentDef {
   id: string;
   title: string;
   category: string;
   fee: number;
+  revealSoon?: boolean;
+  registrationClosed?: boolean;
+  status?: string;
 }
 
 const DEFAULT_NAF9_SEGMENT_CATALOG: readonly CatalogSegmentDef[] = [
@@ -895,13 +910,24 @@ const DEFAULT_NAF9_SEGMENT_CATALOG: readonly CatalogSegmentDef[] = [
   { id: 'obstacle-ground', title: 'Obstacle Ground', category: 'SOLO', fee: 300 },
   { id: 'tetris', title: 'Tetris', category: 'SOLO', fee: 150 },
   { id: 'lensation', title: 'Lensation', category: 'SOLO', fee: 200 },
-  { id: 'operation-la-signora', title: 'Operation: La Signora', category: 'SIGNATURE', fee: 300 },
+  { id: 'operation-la-signora', title: 'Operation: La Signora', category: 'SIGNATURE', fee: 300, revealSoon: true },
   { id: 'bingo', title: 'Bingo', category: 'TEAM', fee: 300 },
   { id: 'tic-tac-toe', title: 'Tic Tac Toe', category: 'TEAM', fee: 300 },
   { id: 'futsal', title: 'Futsal', category: 'SLOT LIMITED', fee: 1000 },
   { id: 'blitzball', title: 'Blitzball', category: 'SLOT LIMITED', fee: 400 },
   { id: 'pacman', title: 'Pacman', category: 'SLOT LIMITED', fee: 150 },
 ];
+
+function isSegmentRevealSoonOrClosed(seg: CatalogSegmentDef): boolean {
+  const st = String(seg.status || '').trim().toLowerCase();
+  return (
+    seg.revealSoon === true ||
+    seg.registrationClosed === true ||
+    st === 'closed' ||
+    st === 'reveal_soon' ||
+    st === 'reveal soon'
+  );
+}
 
 async function resolveAuthoritativeSegment(
   rawSegmentId: string,
@@ -935,6 +961,9 @@ async function resolveAuthoritativeSegment(
           title: title.slice(0, 80),
           category: (category || 'INDOOR').slice(0, 20),
           fee: Math.max(0, Math.min(50000, Math.round(feeNum))),
+          revealSoon: rec['revealSoon'] === true,
+          registrationClosed: rec['registrationClosed'] === true || rec['closed'] === true,
+          status: typeof rec['status'] === 'string' ? rec['status'].trim().toLowerCase() : '',
         });
       }
     }
@@ -949,7 +978,7 @@ async function resolveAuthoritativeSegment(
     (s) => (idClean && s.id.toLowerCase() === idClean) || (titleClean && s.title.toLowerCase() === titleClean),
   );
   if (!matched) {
-    throw new Error('Selected segment is not available for registration.');
+    throw new SegmentUnavailableError('Selected segment is not available for registration.');
   }
   return matched;
 }
@@ -972,6 +1001,8 @@ export async function createNaf9Registration(
     teamMembers?: string;
     caReferralCode?: string;
     clubMemberRef?: string;
+    subCategory?: string;
+    gender?: string;
   },
 ) {
   await ensureReferralSchemaReady();
@@ -988,12 +1019,24 @@ export async function createNaf9Registration(
     throw new Error('Please enter a valid contact phone number.');
   }
 
-  // Always derive authoritative fee, title, and category on the server
+  // Always derive authoritative fee, title, category, and open/closed status on the server
   const authSeg = await resolveAuthoritativeSegment(input.segmentId || '', input.segmentTitle || '');
+  if (isSegmentRevealSoonOrClosed(authSeg)) {
+    throw new SegmentUnavailableError(
+      `"${authSeg.title}" is currently marked as Reveal Soon / closed and is not accepting registrations.`,
+    );
+  }
   const segmentId = authSeg.id;
   const segmentTitle = authSeg.title;
   const segmentCategory = authSeg.category;
   const amount = authSeg.fee;
+  const division = resolveAuthoritativeDivision({
+    segmentId,
+    segmentTitle,
+    classBatch,
+    subCategory: input.subCategory,
+    gender: input.gender,
+  });
 
   const existingActiveForUser = await db
     .select({
@@ -1047,6 +1090,7 @@ export async function createNaf9Registration(
         participantName,
         institutionName,
         classBatch,
+        division,
         phone,
         segmentId,
         segmentTitle,
@@ -1235,6 +1279,7 @@ export async function getMyNaf9PortalData(ownerUid: string) {
         participantName: r.participantName,
         institutionName: r.institutionName,
         classBatch: r.classBatch,
+        division: r.division || '',
         phone: r.phone,
         segmentId: r.segmentId,
         segmentTitle: r.segmentTitle,
@@ -1332,6 +1377,12 @@ export async function getVerifiedLensationRegistrationForUpload(
   if (reg.status !== 'verified') {
     throw new Error('Your Lensation payment must be verified before uploading entries.');
   }
+  const liveSeg = await resolveAuthoritativeSegment(reg.segmentId, reg.segmentTitle).catch(() => null);
+  if (liveSeg && isSegmentRevealSoonOrClosed(liveSeg)) {
+    throw new SegmentUnavailableError(
+      `"${reg.segmentTitle}" is currently closed / Reveal Soon and is not accepting uploads.`,
+    );
+  }
   return reg;
 }
 
@@ -1362,8 +1413,14 @@ export async function addNaf9FileSubmission(
     throw new Error('File exceeds the 5 MB upload limit.');
   }
 
-  const safeName = sanitizeFileName(rawFileName);
-  const safeMime = (rawMimeType || 'application/octet-stream').split(';')[0]!.trim().slice(0, 100);
+  const detectedMime = detectSafeImageMimeFromMagicBytes(fileBuffer);
+  const isPdf = fileBuffer.length >= 5 && fileBuffer.subarray(0, 5).toString('ascii') === '%PDF-';
+  const safeMime = detectedMime || (isPdf ? 'application/pdf' : '');
+  if (!safeMime) {
+    throw new Error('Only verified image or PDF files are allowed.');
+  }
+  assertSafeUploadMimeType('lensation', safeMime, rawFileName);
+  const safeName = generateUuidStorageName(safeMime, 'jpg');
 
   const [saved] = await db
     .insert(naf9Submissions)
@@ -1420,6 +1477,12 @@ export async function addNaf9DriveSubmission(
   if (reg.status !== 'verified') {
     throw new Error('Your Lensation payment must be verified before submitting.');
   }
+  const liveSeg = await resolveAuthoritativeSegment(reg.segmentId, reg.segmentTitle).catch(() => null);
+  if (liveSeg && isSegmentRevealSoonOrClosed(liveSeg)) {
+    throw new SegmentUnavailableError(
+      `"${reg.segmentTitle}" is currently closed / Reveal Soon and is not accepting submissions.`,
+    );
+  }
 
   const payload = typeof input === 'string' ? { driveUrl: input } : input || {};
   const hasRichMeta = Boolean(
@@ -1438,11 +1501,11 @@ export async function addNaf9DriveSubmission(
         directViewUrl: validateDriveUrl(String(payload.driveUrl || '')),
       };
 
+  const rawName = String(payload.fileName || '').trim();
   const fileMime = payload.mimeType
-    ? assertSafeUploadMimeType('lensation', sanitizeMimeType(payload.mimeType, 'application/octet-stream'))
+    ? assertSafeUploadMimeType('lensation', sanitizeMimeType(payload.mimeType, 'application/octet-stream'), rawName)
     : 'text/uri-list';
   const fileSize = sanitizeFileSize(payload.fileSize);
-  const rawName = String(payload.fileName || '').trim();
   const fileName = rawName
     ? sanitizeStoredFileName(rawName, 'Lensation Entry')
     : hasRichMeta
@@ -1556,31 +1619,130 @@ export async function deleteNaf9Submission(
   await db.delete(naf9Submissions).where(eq(naf9Submissions.id, submissionId));
 }
 
-export async function listAdminPayments() {
+export interface AdminPaymentsQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  segment?: string;
+  status?: string;
+  caCode?: string;
+}
+
+function escapeLikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, '\\$&');
+}
+
+function buildAdminPaymentConditions(q: AdminPaymentsQuery): SQL[] {
+  const conditions: SQL[] = [];
+  const status = (q.status || '').trim().toLowerCase();
+  if (status === 'pending' || status === 'verified' || status === 'rejected') {
+    conditions.push(eq(naf9Registrations.status, status));
+  }
+  const seg = (q.segment || '').trim();
+  if (seg && seg.toUpperCase() !== 'ALL') {
+    conditions.push(or(eq(naf9Registrations.segmentTitle, seg), eq(naf9Registrations.segmentId, seg))!);
+  }
+  const caFilter = (q.caCode || '').trim().toUpperCase();
+  if (caFilter && caFilter !== 'ALL') {
+    if (caFilter === 'HAS_CA') {
+      conditions.push(sql`btrim(coalesce(${naf9Registrations.caReferralCode}, '')) <> ''`);
+    } else if (caFilter === 'NO_CA') {
+      conditions.push(sql`btrim(coalesce(${naf9Registrations.caReferralCode}, '')) = ''`);
+    } else {
+      conditions.push(ilike(naf9Registrations.caReferralCode, `%${escapeLikePattern(caFilter)}%`));
+    }
+  }
+  const search = (q.search || '').trim();
+  if (search) {
+    const pattern = `%${escapeLikePattern(search)}%`;
+    conditions.push(
+      or(
+        ilike(naf9Registrations.participantName, pattern),
+        ilike(naf9Registrations.ownerEmail, pattern),
+        ilike(naf9Registrations.phone, pattern),
+        ilike(naf9Registrations.trxId, pattern),
+        ilike(naf9Registrations.senderNumber, pattern),
+        ilike(naf9Registrations.regId, pattern),
+        ilike(naf9Registrations.ticketId, pattern),
+        ilike(naf9Registrations.institutionName, pattern),
+        ilike(naf9Registrations.caReferralCode, pattern),
+        ilike(naf9Registrations.segmentTitle, pattern),
+      )!,
+    );
+  }
+  return conditions;
+}
+
+export async function listAdminPayments(query: AdminPaymentsQuery = {}) {
   await Promise.all([
     ensureTicketSecurityColumns(),
     ensureReferralSchemaReady(),
     ensureSubmissionsDriveColumns(),
   ]);
-  const [regs, subs] = await Promise.all([
-    db.select().from(naf9Registrations).orderBy(desc(naf9Registrations.createdAt)).limit(500),
+
+  const rawPage = Number(query.page);
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const rawSize = Number(query.pageSize);
+  const allowedSizes = [25, 50, 100];
+  const pageSize = allowedSizes.includes(rawSize) ? rawSize : 50;
+  const offset = (page - 1) * pageSize;
+
+  const conditions = buildAdminPaymentConditions(query);
+  const whereClause = conditions.length ? and(...conditions) : undefined;
+
+  const [summaryRows, segRows, totalMatchRows, regs] = await Promise.all([
     db
       .select({
-        id: naf9Submissions.id,
-        registrationId: naf9Submissions.registrationId,
-        kind: naf9Submissions.kind,
-        fileName: naf9Submissions.fileName,
-        mimeType: naf9Submissions.mimeType,
-        fileSize: naf9Submissions.fileSize,
-        driveUrl: naf9Submissions.driveUrl,
-        driveFileId: naf9Submissions.driveFileId,
-        directViewUrl: naf9Submissions.directViewUrl,
-        createdAt: naf9Submissions.createdAt,
+        totalRegistrations: sql<number>`count(*)::int`,
+        verifiedCount: sql<number>`count(*) filter (where ${naf9Registrations.status} = 'verified')::int`,
+        pendingCount: sql<number>`count(*) filter (where ${naf9Registrations.status} = 'pending')::int`,
+        rejectedCount: sql<number>`count(*) filter (where ${naf9Registrations.status} = 'rejected')::int`,
+        grandTotal: sql<number>`coalesce(sum(case when ${naf9Registrations.status} = 'verified' then ${naf9Registrations.amount} else 0 end), 0)::int`,
       })
-      .from(naf9Submissions)
-      .orderBy(desc(naf9Submissions.createdAt))
-      .limit(1000),
+      .from(naf9Registrations),
+    db
+      .select({
+        title: naf9Registrations.segmentTitle,
+        total: sql<number>`coalesce(sum(case when ${naf9Registrations.status} = 'verified' then ${naf9Registrations.amount} else 0 end), 0)::int`,
+        paid: sql<number>`count(*) filter (where ${naf9Registrations.status} = 'verified')::int`,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(naf9Registrations)
+      .groupBy(naf9Registrations.segmentTitle)
+      .orderBy(asc(naf9Registrations.segmentTitle)),
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(naf9Registrations)
+      .where(whereClause),
+    db
+      .select()
+      .from(naf9Registrations)
+      .where(whereClause)
+      .orderBy(desc(naf9Registrations.createdAt), desc(naf9Registrations.id))
+      .limit(pageSize)
+      .offset(offset),
   ]);
+
+  const regIds = regs.map((r) => r.id);
+  const subs =
+    regIds.length > 0
+      ? await db
+          .select({
+            id: naf9Submissions.id,
+            registrationId: naf9Submissions.registrationId,
+            kind: naf9Submissions.kind,
+            fileName: naf9Submissions.fileName,
+            mimeType: naf9Submissions.mimeType,
+            fileSize: naf9Submissions.fileSize,
+            driveUrl: naf9Submissions.driveUrl,
+            driveFileId: naf9Submissions.driveFileId,
+            directViewUrl: naf9Submissions.directViewUrl,
+            createdAt: naf9Submissions.createdAt,
+          })
+          .from(naf9Submissions)
+          .where(inArray(naf9Submissions.registrationId, regIds))
+          .orderBy(desc(naf9Submissions.createdAt))
+      : [];
 
   const subsByReg = new Map<number, SubmissionMeta[]>();
   for (const s of subs) {
@@ -1589,36 +1751,30 @@ export async function listAdminPayments() {
     subsByReg.set(s.registrationId, arr);
   }
 
-  let grandTotal = 0;
-  let verifiedCount = 0;
-  let pendingCount = 0;
-  let rejectedCount = 0;
-  const segmentTotals = new Map<string, { title: string; total: number; paid: number }>();
-
-  for (const r of regs) {
-    if (r.status === 'verified') {
-      grandTotal += Number(r.amount) || 0;
-      verifiedCount++;
-      const cur = segmentTotals.get(r.segmentTitle) || { title: r.segmentTitle, total: 0, paid: 0 };
-      cur.total += Number(r.amount) || 0;
-      cur.paid += 1;
-      segmentTotals.set(r.segmentTitle, cur);
-    } else if (r.status === 'pending') {
-      pendingCount++;
-    } else if (r.status === 'rejected') {
-      rejectedCount++;
-    }
-  }
+  const sRow = summaryRows[0];
+  const filteredTotal = Number(totalMatchRows[0]?.total) || 0;
+  const totalPages = Math.max(1, Math.ceil(filteredTotal / pageSize));
 
   return {
     summary: {
-      grandTotal,
-      verifiedCount,
-      pendingCount,
-      rejectedCount,
-      totalRegistrations: regs.length,
+      grandTotal: Number(sRow?.grandTotal) || 0,
+      verifiedCount: Number(sRow?.verifiedCount) || 0,
+      pendingCount: Number(sRow?.pendingCount) || 0,
+      rejectedCount: Number(sRow?.rejectedCount) || 0,
+      totalRegistrations: Number(sRow?.totalRegistrations) || 0,
     },
-    segmentBreakdown: [...segmentTotals.values()],
+    pagination: {
+      page: Math.min(page, totalPages),
+      pageSize,
+      total: filteredTotal,
+      totalPages,
+    },
+    segmentBreakdown: segRows.map((x) => ({
+      title: x.title,
+      total: Number(x.total) || 0,
+      paid: Number(x.paid) || 0,
+      count: Number(x.count) || 0,
+    })),
     registrations: regs.map((r) => ({
       id: r.id,
       regId: r.regId,
@@ -1626,6 +1782,7 @@ export async function listAdminPayments() {
       participantName: r.participantName,
       institutionName: r.institutionName,
       classBatch: r.classBatch,
+      division: r.division || '',
       phone: r.phone,
       segmentId: r.segmentId,
       segmentTitle: r.segmentTitle,
@@ -1649,6 +1806,137 @@ export async function listAdminPayments() {
       createdAt: r.createdAt.toISOString(),
     })),
   };
+}
+
+/**
+ * Chunked batch iterator for streaming large (5,000-50,000+) CSV exports without loading
+ * all rows or submission blobs into Node memory at once.
+ */
+export async function* iterateAdminPaymentsForExport(
+  query: AdminPaymentsQuery = {},
+  batchSize = 500,
+): AsyncGenerator<
+  Array<{
+    regId: string;
+    ticketId: string;
+    participantName: string;
+    institutionName: string;
+    classBatch: string;
+    division: string;
+    ownerEmail: string;
+    phone: string;
+    segmentTitle: string;
+    segmentCategory: string;
+    amount: number;
+    paymentMethod: string;
+    senderNumber: string;
+    trxId: string;
+    teamMembers: string;
+    caReferralCode: string;
+    clubMemberRef: string;
+    referralStatus: string;
+    awardedPoints: number;
+    status: string;
+    rejectionReason: string;
+    verifiedBy: string;
+    driveUrls: string;
+    createdAt: string;
+  }>
+> {
+  await Promise.all([
+    ensureTicketSecurityColumns(),
+    ensureReferralSchemaReady(),
+    ensureSubmissionsDriveColumns(),
+  ]);
+  const safeBatch = Math.max(50, Math.min(1000, Math.round(batchSize)));
+  const conditions = buildAdminPaymentConditions(query);
+  const whereClause = conditions.length ? and(...conditions) : undefined;
+  let offset = 0;
+  const maxRows = 50_000;
+
+  while (offset < maxRows) {
+    const batch = await db
+      .select({
+        id: naf9Registrations.id,
+        regId: naf9Registrations.regId,
+        ticketId: naf9Registrations.ticketId,
+        participantName: naf9Registrations.participantName,
+        institutionName: naf9Registrations.institutionName,
+        classBatch: naf9Registrations.classBatch,
+        division: naf9Registrations.division,
+        ownerEmail: naf9Registrations.ownerEmail,
+        phone: naf9Registrations.phone,
+        segmentTitle: naf9Registrations.segmentTitle,
+        segmentCategory: naf9Registrations.segmentCategory,
+        amount: naf9Registrations.amount,
+        paymentMethod: naf9Registrations.paymentMethod,
+        senderNumber: naf9Registrations.senderNumber,
+        trxId: naf9Registrations.trxId,
+        teamMembers: naf9Registrations.teamMembers,
+        caReferralCode: naf9Registrations.caReferralCode,
+        clubMemberRef: naf9Registrations.clubMemberRef,
+        referralStatus: naf9Registrations.referralStatus,
+        awardedPoints: naf9Registrations.awardedPoints,
+        status: naf9Registrations.status,
+        rejectionReason: naf9Registrations.rejectionReason,
+        verifiedBy: naf9Registrations.verifiedBy,
+        createdAt: naf9Registrations.createdAt,
+      })
+      .from(naf9Registrations)
+      .where(whereClause)
+      .orderBy(desc(naf9Registrations.createdAt), desc(naf9Registrations.id))
+      .limit(safeBatch)
+      .offset(offset);
+
+    if (!batch.length) break;
+
+    const ids = batch.map((r) => r.id);
+    const subs = await db
+      .select({
+        registrationId: naf9Submissions.registrationId,
+        driveUrl: naf9Submissions.driveUrl,
+      })
+      .from(naf9Submissions)
+      .where(inArray(naf9Submissions.registrationId, ids));
+
+    const urlsByReg = new Map<number, string[]>();
+    for (const s of subs) {
+      if (!s.driveUrl) continue;
+      const arr = urlsByReg.get(s.registrationId) || [];
+      arr.push(s.driveUrl);
+      urlsByReg.set(s.registrationId, arr);
+    }
+
+    yield batch.map((r) => ({
+      regId: r.regId,
+      ticketId: r.ticketId || '',
+      participantName: r.participantName,
+      institutionName: r.institutionName,
+      classBatch: r.classBatch,
+      division: r.division || '',
+      ownerEmail: r.ownerEmail,
+      phone: r.phone,
+      segmentTitle: r.segmentTitle,
+      segmentCategory: r.segmentCategory,
+      amount: r.amount,
+      paymentMethod: r.paymentMethod,
+      senderNumber: r.senderNumber,
+      trxId: r.trxId,
+      teamMembers: r.teamMembers,
+      caReferralCode: r.caReferralCode || '',
+      clubMemberRef: r.clubMemberRef || '',
+      referralStatus: r.referralStatus || 'none',
+      awardedPoints: Number(r.awardedPoints) || 0,
+      status: r.status,
+      rejectionReason: r.rejectionReason || '',
+      verifiedBy: r.verifiedBy || '',
+      driveUrls: (urlsByReg.get(r.id) || []).join(' | '),
+      createdAt: r.createdAt.toISOString(),
+    }));
+
+    if (batch.length < safeBatch) break;
+    offset += batch.length;
+  }
 }
 
 export async function verifyRegistrationPayment(

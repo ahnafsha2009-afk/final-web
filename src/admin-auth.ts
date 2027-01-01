@@ -179,6 +179,7 @@ export interface AccessUser {
   active: boolean;
   signInProvider?: string;
   isGoogleSignIn?: boolean;
+  canAccessCa?: boolean;
   allowedPages: string[];
   grantedBy?: string;
   pending?: boolean;
@@ -193,16 +194,6 @@ export interface AuditLogEntry {
   target: string;
   details: string;
   createdAt: string;
-}
-
-export interface BackupSyncStatus {
-  primary: 'supabase' | 'cloudsql';
-  backupConfigured: boolean;
-  state: 'idle' | 'syncing' | 'ok' | 'error';
-  lastSyncAt: string | null;
-  lastError: string | null;
-  lastCounts: Record<string, number>;
-  autoSyncIntervalMinutes: number;
 }
 
 export interface GateCodePairRow {
@@ -301,6 +292,7 @@ export interface Naf9RegistrationRow {
   participantName: string;
   institutionName: string;
   classBatch: string;
+  division?: string;
   phone: string;
   segmentId: string;
   segmentTitle: string;
@@ -562,9 +554,6 @@ declare global {
       approveAccessRequest: (id: number, allowedPages: string[]) => Promise<void>;
       denyAccessRequest: (id: number) => Promise<void>;
       listAudit: () => Promise<AuditLogEntry[]>;
-      getBackupStatus: () => Promise<BackupSyncStatus>;
-      runBackupSync: () => Promise<BackupSyncStatus>;
-      importCloudSqlToSupabase: () => Promise<{ ok: boolean; counts: Record<string, number> }>;
       getGateOverview: () => Promise<{ pairs: GateCodePairRow[]; sessions: GateSessionRow[] }>;
       createGateCodes: (label: string, expiresInHours: number | null) => Promise<CreatedGateCodePair>;
       revokeGateCodes: (pairId: number) => Promise<void>;
@@ -581,7 +570,16 @@ declare global {
         reason?: string,
       ) => Promise<{ id: string; scanner_id: string; status: string }>;
       listScannerCheckins: (limit?: number) => Promise<ScannerCheckinRow[]>;
-      listParticipants: () => Promise<{ stats: { total: number; checkedIn: number; pending: number }; participants: ParticipantRow[] }>;
+      listParticipants: (params?: {
+        page?: number;
+        pageSize?: number;
+        search?: string;
+        status?: string;
+      }) => Promise<{
+        stats: { total: number; checkedIn: number; pending: number };
+        pagination?: { page: number; pageSize: number; total: number; totalPages: number };
+        participants: ParticipantRow[];
+      }>;
       createParticipant: (payload: {
         participantName: string;
         institutionName: string;
@@ -611,8 +609,17 @@ declare global {
         team: string;
         caReferralCode?: string;
         clubMemberRef?: string;
-      }) => Promise<{ id: number; regId: string; status: string }>;
+        subCategory?: string;
+        gender?: string;
+      }) => Promise<{ id: number; regId: string; division?: string; status: string }>;
       getPublicReferralFieldHints: () => Promise<PublicReferralFieldHints>;
+      verifyCaCode: (code: string) => Promise<{
+        valid: boolean;
+        code: string;
+        caName?: string;
+        institution?: string;
+        message?: string;
+      }>;
       resubmitPayment: (regDbId: number, method: string, senderNumber: string, trxId: string) => Promise<void>;
       uploadDirectToGas: (
         params: {
@@ -655,7 +662,14 @@ declare global {
       downloadTicketPdf: (ticket: UnifiedTicket, svgEl?: SVGSVGElement | null) => Promise<void>;
       renderTicketSvg: (container: HTMLElement, ticket: UnifiedTicket) => Promise<void>;
       unmountTicketSvg: (container: HTMLElement) => Promise<void>;
-      listPayments: () => Promise<{
+      listPayments: (params?: {
+        page?: number;
+        pageSize?: number;
+        search?: string;
+        segment?: string;
+        status?: string;
+        caCode?: string;
+      }) => Promise<{
         summary: {
           grandTotal: number;
           verifiedCount: number;
@@ -663,9 +677,16 @@ declare global {
           rejectedCount: number;
           totalRegistrations: number;
         };
-        segmentBreakdown: { title: string; total: number; paid: number }[];
+        pagination?: { page: number; pageSize: number; total: number; totalPages: number };
+        segmentBreakdown: { title: string; total: number; paid: number; count?: number }[];
         registrations: Naf9RegistrationRow[];
       }>;
+      exportPaymentsCsv: (params?: {
+        search?: string;
+        segment?: string;
+        status?: string;
+        caCode?: string;
+      }) => Promise<void>;
       verifyPayment: (regDbId: number) => Promise<{
         ok: boolean;
         ticketId: string | null;
@@ -1067,19 +1088,6 @@ window.NDOBAC_AUTH = {
     const body = await parseJsonOrThrow<{ logs?: AuditLogEntry[] }>(res, '/api/admin/audit', 'Failed to load audit log.');
     return (body.logs || []) as AuditLogEntry[];
   },
-  async getBackupStatus() {
-    const res = await authFetch('/api/admin/backup/status');
-    return parseJsonOrThrow<BackupSyncStatus>(res, '/api/admin/backup/status', 'Failed to load database sync status.');
-  },
-  async runBackupSync() {
-    const res = await authFetch('/api/admin/backup/sync', { method: 'POST' });
-    const body = await parseJsonOrThrow<{ status: BackupSyncStatus }>(res, '/api/admin/backup/sync', 'Backup sync failed.');
-    return body.status;
-  },
-  async importCloudSqlToSupabase() {
-    const res = await authFetch('/api/admin/backup/import-from-cloudsql', { method: 'POST' });
-    return parseJsonOrThrow<{ ok: boolean; counts: Record<string, number> }>(res, '/api/admin/backup/import-from-cloudsql', 'Import failed.');
-  },
   async getGateOverview() {
     const res = await authFetch('/api/admin/gate');
     const body = await parseJsonOrThrow<{ pairs?: GateCodePairRow[]; sessions?: GateSessionRow[] }>(res, '/api/admin/gate', 'Failed to load gate access codes.');
@@ -1100,11 +1108,22 @@ window.NDOBAC_AUTH = {
     const res = await authFetch(`/api/admin/gate/codes/${pairId}/revoke`, { method: 'POST' });
     await parseJsonOrThrow(res, `/api/admin/gate/codes/${pairId}/revoke`, 'Failed to revoke access code pair.');
   },
-  async listParticipants() {
-    const res = await authFetch('/api/admin/participants');
-    const body = await parseJsonOrThrow<{ stats: { total: number; checkedIn: number; pending: number }; participants?: ParticipantRow[] }>(res, '/api/admin/participants', 'Failed to load participants.');
+  async listParticipants(params?: { page?: number; pageSize?: number; search?: string; status?: string }) {
+    const qs = new URLSearchParams();
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.pageSize) qs.set('pageSize', String(params.pageSize));
+    if (params?.search) qs.set('search', params.search);
+    if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
+    const url = `/api/admin/participants${qs.toString() ? `?${qs.toString()}` : ''}`;
+    const res = await authFetch(url);
+    const body = await parseJsonOrThrow<{
+      stats: { total: number; checkedIn: number; pending: number };
+      pagination?: { page: number; pageSize: number; total: number; totalPages: number };
+      participants?: ParticipantRow[];
+    }>(res, url, 'Failed to load participants.');
     return {
       stats: body.stats,
+      pagination: body.pagination,
       participants: (body.participants || []) as ParticipantRow[],
     };
   },
@@ -1136,7 +1155,7 @@ window.NDOBAC_AUTH = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    const parsed = await readJsonResponse<{ error?: string; id: number; regId: string; status: string }>(
+    const parsed = await readJsonResponse<{ error?: string; id: number; regId: string; division?: string; status: string }>(
       res,
       '/api/naf9/register',
     );
@@ -1166,6 +1185,41 @@ window.NDOBAC_AUTH = {
       },
       15000,
     );
+  },
+  async verifyCaCode(code: string) {
+    const normalized = String(code || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!normalized) {
+      return { valid: false, code: '', message: 'Please enter a CA code to verify.' };
+    }
+    const res = await fetch('/api/naf9/verify-ca-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: normalized }),
+    });
+    const parsed = await readJsonResponse<{
+      valid?: boolean;
+      code?: string;
+      caName?: string;
+      institution?: string;
+      message?: string;
+      error?: string;
+    }>(res, '/api/naf9/verify-ca-code');
+    if (res.status === 429) {
+      return { valid: false, code: normalized, message: parsed.errorMessage || 'Too many checks. Wait a moment.' };
+    }
+    if (!parsed.data || !parsed.data.valid) {
+      return {
+        valid: false,
+        code: normalized,
+        message: parsed.data?.message || parsed.errorMessage || 'Invalid CA code',
+      };
+    }
+    return {
+      valid: true,
+      code: parsed.data.code || normalized,
+      caName: parsed.data.caName || '',
+      institution: parsed.data.institution || '',
+    };
   },
   async resubmitPayment(regDbId: number, method: string, senderNumber: string, trxId: string) {
     const res = await authFetch(`/api/naf9/registrations/${regDbId}/resubmit`, {
@@ -1421,7 +1475,22 @@ window.NDOBAC_AUTH = {
     const { unmountTicketSvgFrom } = await import('./lib/render-ticket.ts');
     unmountTicketSvgFrom(container);
   },
-  async listPayments() {
+  async listPayments(params?: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    segment?: string;
+    status?: string;
+    caCode?: string;
+  }) {
+    const qs = new URLSearchParams();
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.pageSize) qs.set('pageSize', String(params.pageSize));
+    if (params?.search) qs.set('search', params.search);
+    if (params?.segment && params.segment !== 'ALL') qs.set('segment', params.segment);
+    if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
+    if (params?.caCode && params.caCode !== 'ALL') qs.set('caCode', params.caCode);
+    const url = `/api/admin/payments${qs.toString() ? `?${qs.toString()}` : ''}`;
     return authGetJsonWithRetry<{
       summary: {
         grandTotal: number;
@@ -1430,9 +1499,38 @@ window.NDOBAC_AUTH = {
         rejectedCount: number;
         totalRegistrations: number;
       };
-      segmentBreakdown: { title: string; total: number; paid: number }[];
+      pagination?: { page: number; pageSize: number; total: number; totalPages: number };
+      segmentBreakdown: { title: string; total: number; paid: number; count?: number }[];
       registrations: Naf9RegistrationRow[];
-    }>('/api/admin/payments', 'Failed to load payments.');
+    }>(url, 'Failed to load payments.');
+  },
+  async exportPaymentsCsv(params?: {
+    search?: string;
+    segment?: string;
+    status?: string;
+    caCode?: string;
+  }) {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.segment && params.segment !== 'ALL') qs.set('segment', params.segment);
+    if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
+    if (params?.caCode && params.caCode !== 'ALL') qs.set('caCode', params.caCode);
+    const url = `/api/admin/payments/export.csv${qs.toString() ? `?${qs.toString()}` : ''}`;
+    const res = await authFetch(url);
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      throw new Error(txt || 'Failed to export registrations CSV.');
+    }
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    a.download = `9th-naf-2027-registrations-${dateStamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
   },
   async verifyPayment(regDbId: number) {
     const res = await authFetch(`/api/admin/payments/${regDbId}/verify`, { method: 'POST' });

@@ -1,4 +1,4 @@
-import { boolean, customType, date, integer, jsonb, pgTable, serial, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, customType, date, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -71,7 +71,9 @@ export const auditLogs = pgTable('audit_logs', {
   target: text('target').notNull(),
   details: text('details').notNull().default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('idx_audit_logs_created_at').on(table.createdAt),
+]);
 
 export const gateCodePairs = pgTable('gate_code_pairs', {
   id: serial('id').primaryKey(),
@@ -118,14 +120,20 @@ export const participants = pgTable('participants', {
   trxId: text('trx_id').notNull().default(''),
   teamMembers: text('team_members').notNull().default(''),
   status: text('status').$type<ParticipantStatus>().notNull().default('pending'),
-  qrJti: text('qr_jti').unique(),
+  qrJti: text('qr_jti'),
   qrRevoked: boolean('qr_revoked').notNull().default(false),
   ticketEmailSentAt: timestamp('ticket_email_sent_at', { withTimezone: true }),
   scannedAt: timestamp('scanned_at'),
   scannedBy: text('scanned_by'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('uq_participants_qr_jti').on(table.qrJti),
+  index('idx_participants_status_created').on(table.status, table.createdAt),
+  index('idx_participants_owner_uid').on(table.ownerUid),
+  index('idx_participants_email').on(table.email),
+  index('idx_participants_created_at').on(table.createdAt),
+]);
 
 export const naf9Registrations = pgTable('naf9_registrations', {
   id: serial('id').primaryKey(),
@@ -135,6 +143,7 @@ export const naf9Registrations = pgTable('naf9_registrations', {
   participantName: text('participant_name').notNull(),
   institutionName: text('institution_name').notNull(),
   classBatch: text('class_batch').notNull().default(''),
+  division: text('division').notNull().default(''),
   phone: text('phone').notNull().default(''),
   segmentId: text('segment_id').notNull(),
   segmentTitle: text('segment_title').notNull(),
@@ -157,7 +166,16 @@ export const naf9Registrations = pgTable('naf9_registrations', {
   verifiedAt: timestamp('verified_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('idx_naf9_reg_status_created').on(table.status, table.createdAt),
+  index('idx_naf9_reg_segment_status').on(table.segmentId, table.status),
+  index('idx_naf9_reg_owner_uid_seg').on(table.ownerUid, table.segmentId),
+  index('idx_naf9_reg_owner_email').on(table.ownerEmail),
+  index('idx_naf9_reg_ca_code').on(table.caReferralCode),
+  index('idx_naf9_reg_trx_id').on(table.trxId),
+  index('idx_naf9_reg_ticket_id').on(table.ticketId),
+  index('idx_naf9_reg_created_at').on(table.createdAt),
+]);
 
 export const naf9Submissions = pgTable('naf9_submissions', {
   id: serial('id').primaryKey(),
@@ -174,7 +192,10 @@ export const naf9Submissions = pgTable('naf9_submissions', {
   driveFileId: text('drive_file_id').notNull().default(''),
   directViewUrl: text('direct_view_url').notNull().default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('idx_naf9_sub_reg_id').on(table.registrationId),
+  index('idx_naf9_sub_owner_uid').on(table.ownerUid),
+]);
 
 export type AccessRequestStatus = 'pending' | 'approved' | 'denied';
 
@@ -256,7 +277,11 @@ export const caRegistrations = pgTable('ca_registrations', {
   selectedAt: timestamp('selected_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-});
+}, (table) => [
+  index('idx_ca_status_created').on(table.status, table.createdAt),
+  index('idx_ca_institution_norm_status').on(table.institutionNorm, table.status),
+  index('idx_ca_ca_code_status').on(table.caCode, table.status),
+]);
 
 export type ScannerOperatorStatus = 'active' | 'inactive' | 'revoked';
 export type ScannerEntryScope = 'daily_entry' | 'single_festival_entry';
@@ -323,7 +348,9 @@ export const gateCheckins = pgTable('gate_checkins', {
   operatorName: text('operator_name').notNull().default(''),
   checkedInAt: timestamp('checked_in_at', { withTimezone: true }).defaultNow().notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
+}, (table) => [
+  index('idx_gate_checkins_ticket_date').on(table.ticketId, table.entryDate),
+]);
 
 export const referralPointsSettings = pgTable('referral_points_settings', {
   id: integer('id').primaryKey(),
@@ -371,4 +398,7 @@ export const referralPointLedger = pgTable('referral_point_ledger', {
   pointsAwarded: integer('points_awarded').notNull().default(0),
   pointModeUsed: text('point_mode_used').$type<ReferralPointMode>().notNull().default('max'),
   awardedAt: timestamp('awarded_at', { withTimezone: true }).defaultNow().notNull(),
-});
+}, (table) => [
+  index('idx_ref_ledger_ca_reg').on(table.caRegistrationId),
+  index('idx_ref_ledger_club_norm').on(table.clubMemberNorm),
+]);

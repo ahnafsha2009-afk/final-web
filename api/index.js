@@ -6,6 +6,8 @@ var __export = (target, all) => {
 
 // server.ts
 import "dotenv/config";
+import crypto9 from "node:crypto";
+import fs from "node:fs";
 import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -34,7 +36,7 @@ __export(schema_exports, {
   siteSections: () => siteSections,
   users: () => users
 });
-import { boolean, customType, date, integer, jsonb, pgTable, serial, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, customType, date, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 var bytea = customType({
   dataType() {
     return "bytea";
@@ -81,7 +83,9 @@ var auditLogs = pgTable("audit_logs", {
   target: text("target").notNull(),
   details: text("details").notNull().default(""),
   createdAt: timestamp("created_at").defaultNow().notNull()
-});
+}, (table) => [
+  index("idx_audit_logs_created_at").on(table.createdAt)
+]);
 var gateCodePairs = pgTable("gate_code_pairs", {
   id: serial("id").primaryKey(),
   label: text("label").notNull().default("Gate Desk"),
@@ -123,14 +127,20 @@ var participants = pgTable("participants", {
   trxId: text("trx_id").notNull().default(""),
   teamMembers: text("team_members").notNull().default(""),
   status: text("status").$type().notNull().default("pending"),
-  qrJti: text("qr_jti").unique(),
+  qrJti: text("qr_jti"),
   qrRevoked: boolean("qr_revoked").notNull().default(false),
   ticketEmailSentAt: timestamp("ticket_email_sent_at", { withTimezone: true }),
   scannedAt: timestamp("scanned_at"),
   scannedBy: text("scanned_by"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull()
-});
+}, (table) => [
+  uniqueIndex("uq_participants_qr_jti").on(table.qrJti),
+  index("idx_participants_status_created").on(table.status, table.createdAt),
+  index("idx_participants_owner_uid").on(table.ownerUid),
+  index("idx_participants_email").on(table.email),
+  index("idx_participants_created_at").on(table.createdAt)
+]);
 var naf9Registrations = pgTable("naf9_registrations", {
   id: serial("id").primaryKey(),
   regId: text("reg_id").notNull().unique(),
@@ -139,6 +149,7 @@ var naf9Registrations = pgTable("naf9_registrations", {
   participantName: text("participant_name").notNull(),
   institutionName: text("institution_name").notNull(),
   classBatch: text("class_batch").notNull().default(""),
+  division: text("division").notNull().default(""),
   phone: text("phone").notNull().default(""),
   segmentId: text("segment_id").notNull(),
   segmentTitle: text("segment_title").notNull(),
@@ -161,7 +172,16 @@ var naf9Registrations = pgTable("naf9_registrations", {
   verifiedAt: timestamp("verified_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull()
-});
+}, (table) => [
+  index("idx_naf9_reg_status_created").on(table.status, table.createdAt),
+  index("idx_naf9_reg_segment_status").on(table.segmentId, table.status),
+  index("idx_naf9_reg_owner_uid_seg").on(table.ownerUid, table.segmentId),
+  index("idx_naf9_reg_owner_email").on(table.ownerEmail),
+  index("idx_naf9_reg_ca_code").on(table.caReferralCode),
+  index("idx_naf9_reg_trx_id").on(table.trxId),
+  index("idx_naf9_reg_ticket_id").on(table.ticketId),
+  index("idx_naf9_reg_created_at").on(table.createdAt)
+]);
 var naf9Submissions = pgTable("naf9_submissions", {
   id: serial("id").primaryKey(),
   registrationId: integer("registration_id").notNull().references(() => naf9Registrations.id, { onDelete: "cascade" }),
@@ -175,7 +195,10 @@ var naf9Submissions = pgTable("naf9_submissions", {
   driveFileId: text("drive_file_id").notNull().default(""),
   directViewUrl: text("direct_view_url").notNull().default(""),
   createdAt: timestamp("created_at").defaultNow().notNull()
-});
+}, (table) => [
+  index("idx_naf9_sub_reg_id").on(table.registrationId),
+  index("idx_naf9_sub_owner_uid").on(table.ownerUid)
+]);
 var accessRequests = pgTable("access_requests", {
   id: serial("id").primaryKey(),
   uid: text("uid").notNull().unique(),
@@ -249,7 +272,11 @@ var caRegistrations = pgTable("ca_registrations", {
   selectedAt: timestamp("selected_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
-});
+}, (table) => [
+  index("idx_ca_status_created").on(table.status, table.createdAt),
+  index("idx_ca_institution_norm_status").on(table.institutionNorm, table.status),
+  index("idx_ca_ca_code_status").on(table.caCode, table.status)
+]);
 var scannerOperators = pgTable("scanner_operators", {
   id: uuid("id").primaryKey().defaultRandom(),
   scannerId: text("scanner_id").notNull().unique(),
@@ -303,7 +330,9 @@ var gateCheckins = pgTable("gate_checkins", {
   operatorName: text("operator_name").notNull().default(""),
   checkedInAt: timestamp("checked_in_at", { withTimezone: true }).defaultNow().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
-});
+}, (table) => [
+  index("idx_gate_checkins_ticket_date").on(table.ticketId, table.entryDate)
+]);
 var referralPointsSettings = pgTable("referral_points_settings", {
   id: integer("id").primaryKey(),
   soloPoints: integer("solo_points").notNull().default(3),
@@ -343,158 +372,58 @@ var referralPointLedger = pgTable("referral_point_ledger", {
   pointsAwarded: integer("points_awarded").notNull().default(0),
   pointModeUsed: text("point_mode_used").$type().notNull().default("max"),
   awardedAt: timestamp("awarded_at", { withTimezone: true }).defaultNow().notNull()
-});
+}, (table) => [
+  index("idx_ref_ledger_ca_reg").on(table.caRegistrationId),
+  index("idx_ref_ledger_club_norm").on(table.clubMemberNorm)
+]);
 
 // src/db/access.ts
 import { desc, eq } from "drizzle-orm";
 
 // src/db/index.ts
-import fs from "node:fs";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-var supabaseUrl = (process.env["SUPABASE_DATABASE_URL"] || process.env["DATABASE_URL"] || "").trim();
-var hasCloudSqlEnv = Boolean(
-  process.env["SQL_HOST"] && process.env["SQL_USER"] && process.env["SQL_PASSWORD"] && process.env["SQL_DB_NAME"]
-);
-var usingSupabasePrimary = Boolean(supabaseUrl);
-var hasCloudSqlBackup = usingSupabasePrimary && hasCloudSqlEnv;
-var warnedInsecureTls = false;
-function decodeBase64CaCert(rawEnvValue) {
-  const trimmed = (rawEnvValue || "").trim().replace(/\s+/g, "");
-  if (!trimmed) return void 0;
-  try {
-    const decoded = Buffer.from(trimmed, "base64").toString("utf8").trim();
-    if (decoded.includes("BEGIN CERTIFICATE")) {
-      return decoded;
-    }
-  } catch {
-  }
-  return void 0;
-}
-function resolveCaCertificate(rawEnvValue, envName) {
-  const trimmed = (rawEnvValue || "").trim();
-  if (!trimmed) return void 0;
-  if (envName && envName.endsWith("_BASE64")) {
-    return decodeBase64CaCert(trimmed);
-  }
-  if (trimmed.includes("BEGIN CERTIFICATE")) {
-    return trimmed.replace(/\\n/g, "\n");
-  }
-  try {
-    if (fs.existsSync(trimmed)) {
-      return fs.readFileSync(trimmed, "utf8");
-    }
-  } catch {
-  }
-  return void 0;
-}
-function buildPostgresSslOption(connectionString, caEnvNames, label) {
-  const isLocal = /@(localhost|127\.0\.0\.1)(:|\/)/i.test(connectionString);
-  if (isLocal) return false;
-  for (const name of caEnvNames) {
-    const ca = resolveCaCertificate(process.env[name], name);
-    if (ca) {
-      return { rejectUnauthorized: true, ca };
-    }
-  }
-  const isProd2 = process.env["NODE_ENV"] === "production";
-  const strictEnv = (process.env["DB_SSL_REJECT_UNAUTHORIZED"] || "").trim().toLowerCase();
-  if (strictEnv === "true" || strictEnv === "1") {
-    if (!warnedInsecureTls && isProd2) {
-      warnedInsecureTls = true;
-      console.warn(
-        `[${label}] TLS CA certificate not configured; relying on system trust store with rejectUnauthorized=true (recommended: set SUPABASE_SSL_CA_BASE64 or SUPABASE_DB_CA_CERT).`
-      );
-    }
-    return { rejectUnauthorized: true };
-  }
-  if (isProd2) {
-    if (strictEnv === "false" || strictEnv === "0") {
-      if (!warnedInsecureTls) {
-        warnedInsecureTls = true;
-        console.error(
-          `[${label}] SECURITY WARNING: Production DB TLS certificate verification is explicitly disabled via DB_SSL_REJECT_UNAUTHORIZED=${strictEnv}. Provide SUPABASE_SSL_CA_BASE64 or SUPABASE_DB_CA_CERT.`
-        );
-      }
-      return { rejectUnauthorized: false };
-    }
-    if (!warnedInsecureTls) {
-      warnedInsecureTls = true;
-      console.error(
-        `[${label}] SECURITY WARNING: Production SSL CA certificate not configured. Enforcing rejectUnauthorized=true by default; set SUPABASE_SSL_CA_BASE64 or SUPABASE_DB_CA_CERT to pin your provider CA.`
-      );
-    }
-    return { rejectUnauthorized: true };
-  }
-  if (!warnedInsecureTls) {
-    warnedInsecureTls = true;
-    console.warn(
-      `[${label}] TLS CA certificate not configured (set SUPABASE_SSL_CA_BASE64, SUPABASE_DB_CA_CERT, or DB_SSL_REJECT_UNAUTHORIZED=true to enforce full certificate verification).`
-    );
-  }
-  return { rejectUnauthorized: false };
-}
-var isServerless = Boolean(process.env["VERCEL"] || process.env["AWS_LAMBDA_FUNCTION_NAME"]);
-function buildCloudSqlPool() {
-  const sqlHost = (process.env["SQL_HOST"] || "").trim();
-  const ca = resolveCaCertificate(process.env["SQL_SSL_CA_CERT"] || process.env["PG_SSL_CA_CERT"]);
-  const isLocalHost = sqlHost === "127.0.0.1" || sqlHost === "localhost" || sqlHost.startsWith("/");
-  const ssl = ca ? { rejectUnauthorized: true, ca } : isLocalHost ? false : (process.env["DB_SSL_REJECT_UNAUTHORIZED"] || "").trim().toLowerCase() === "true" ? { rejectUnauthorized: true } : false;
-  const pool = new Pool({
-    host: process.env["SQL_HOST"],
-    user: process.env["SQL_USER"],
-    password: process.env["SQL_PASSWORD"],
-    database: process.env["SQL_DB_NAME"],
-    ssl,
-    max: isServerless ? 3 : 10,
-    idleTimeoutMillis: isServerless ? 1e4 : 3e4,
-    connectionTimeoutMillis: 15e3,
-    allowExitOnIdle: isServerless
-  });
-  pool.on("error", (err) => {
-    console.error("Unexpected error on idle Cloud SQL pool client:", err);
-  });
-  return pool;
-}
-function buildSupabasePool(connectionString) {
-  const pool = new Pool({
-    connectionString,
-    ssl: buildPostgresSslOption(
-      connectionString,
-      ["SUPABASE_SSL_CA_BASE64", "SUPABASE_DB_CA_CERT", "PG_SSL_CA_CERT", "PGSSLROOTCERT"],
-      "SupabasePool"
-    ),
-    max: isServerless ? 3 : 10,
-    idleTimeoutMillis: isServerless ? 1e4 : 3e4,
-    connectionTimeoutMillis: 15e3,
-    allowExitOnIdle: isServerless
-  });
-  pool.on("error", (err) => {
-    console.error("Unexpected error on idle Supabase pool client:", err);
-  });
-  return pool;
-}
 var createPool = () => {
   if (!global._postgresPrimaryPool) {
-    global._postgresPrimaryPool = usingSupabasePrimary ? buildSupabasePool(supabaseUrl) : buildCloudSqlPool();
+    const rawMax = Number(process.env["SQL_POOL_MAX"]);
+    const defaultMax = process.env["VERCEL"] ? 10 : 20;
+    const poolMax = Number.isFinite(rawMax) ? Math.max(5, Math.min(30, Math.round(rawMax))) : defaultMax;
+    global._postgresPrimaryPool = new Pool({
+      host: process.env["SQL_HOST"],
+      user: process.env["SQL_USER"],
+      password: process.env["SQL_PASSWORD"],
+      database: process.env["SQL_DB_NAME"],
+      max: poolMax,
+      idleTimeoutMillis: 3e4,
+      connectionTimeoutMillis: 15e3,
+      statement_timeout: 15e3,
+      query_timeout: 15e3,
+      application_name: "naf9_app"
+    });
+    global._postgresPrimaryPool.on("error", (err) => {
+      console.error("Unexpected error on idle SQL pool client:", err);
+    });
   }
   return global._postgresPrimaryPool;
 };
-var getBackupPool = () => {
-  if (!hasCloudSqlBackup) return null;
-  if (!global._postgresBackupPool) {
-    global._postgresBackupPool = buildCloudSqlPool();
-  }
-  return global._postgresBackupPool;
-};
 var primaryPool = createPool();
 var db = drizzle(primaryPool, { schema: schema_exports });
-function getDbModeInfo() {
-  return {
-    primary: usingSupabasePrimary ? "supabase" : "cloudsql",
-    backupConfigured: hasCloudSqlBackup,
-    backupTarget: hasCloudSqlBackup ? "cloudsql" : null
-  };
+function isPgAuthError(err) {
+  const candidates = [err];
+  if (err && typeof err === "object" && "cause" in err) {
+    candidates.push(err.cause);
+  }
+  for (const item of candidates) {
+    const code = item && typeof item === "object" && "code" in item ? String(item.code || "") : "";
+    const msg = item instanceof Error ? item.message : String(item ?? "");
+    if (code === "28P01" || code === "28000" || /password authentication failed/i.test(msg)) {
+      return true;
+    }
+  }
+  return false;
+}
+function getSafeDbTargetLabel() {
+  return `cloudsql:${process.env["SQL_USER"] || "user"}@${process.env["SQL_HOST"] || "host"}/${process.env["SQL_DB_NAME"] || "db"}`;
 }
 var ensureTicketColsPromise = null;
 async function ensureTicketSecurityColumns() {
@@ -644,6 +573,15 @@ async function syncAuthenticatedUser(uid, rawEmail, displayName, emailVerified) 
     }).returning();
     return result[0];
   } catch (error) {
+    if (isPgAuthError(error)) {
+      console.error(
+        `Database authentication failed during user sync (${getSafeDbTargetLabel()}). Check Cloud SQL credentials and restart.`
+      );
+      throw new Error(
+        "Database password authentication failed. Check Cloud SQL credentials and restart.",
+        { cause: error }
+      );
+    }
     console.error("Database user sync failed:", error);
     throw new Error("Failed to verify account access. Please try again.", { cause: error });
   }
@@ -759,6 +697,15 @@ async function getAllSiteSections() {
   try {
     return await db.select().from(siteSections).limit(100);
   } catch (error) {
+    if (isPgAuthError(error)) {
+      console.error(
+        `Database authentication failed while loading site sections (${getSafeDbTargetLabel()}). Check Cloud SQL credentials and restart.`
+      );
+      throw new Error(
+        "Database password authentication failed. Check Cloud SQL credentials and restart.",
+        { cause: error }
+      );
+    }
     console.error("Failed to fetch site sections:", error);
     throw new Error("Failed to load site content.", { cause: error });
   }
@@ -1060,9 +1007,9 @@ async function denyAccessRequest(requestId, actorEmail, actorUid) {
 }
 
 // src/db/gate.ts
-import crypto3 from "crypto";
+import crypto4 from "crypto";
 import QRCode2 from "qrcode";
-import { and as and3, desc as desc4, eq as eq4, gt, ilike, isNull, or as or2, sql as sql2 } from "drizzle-orm";
+import { and as and3, desc as desc4, eq as eq4, gt, ilike as ilike2, isNull, or as or2, sql as sql3 } from "drizzle-orm";
 
 // src/lib/qr-sign.ts
 import crypto from "node:crypto";
@@ -1377,11 +1324,93 @@ async function sendEventTicketEmail(params) {
 }
 
 // src/db/naf9.ts
-import crypto2 from "crypto";
+import crypto3 from "crypto";
 import QRCode from "qrcode";
-import { and as and2, asc, desc as desc3, eq as eq3, inArray, ne, or } from "drizzle-orm";
+import { and as and2, asc, desc as desc3, eq as eq3, ilike, inArray, ne, or, sql as sql2 } from "drizzle-orm";
+
+// src/lib/naf9-division.ts
+var STD_DIVISION_IDS = /* @__PURE__ */ new Set([
+  "pin-point-on-map",
+  "survival-saga",
+  "glyph-matrix",
+  "obstacle-ground",
+  "tetris",
+  "pacman"
+]);
+var STD_DIVISION_TITLES = /* @__PURE__ */ new Set([
+  "pin point on map",
+  "pinpoint on map",
+  "survival saga",
+  "glyph matrix",
+  "obstacle ground",
+  "tetris",
+  "pacman"
+]);
+function getSegmentDivisionRule(segmentId, segmentTitle = "") {
+  const id = (segmentId || "").trim().toLowerCase();
+  const title = (segmentTitle || "").trim().toLowerCase();
+  if (id === "lensation" || title === "lensation") return "lensation_6_10_11_12";
+  if (id === "bingo" || title === "bingo") return "combined";
+  if (id === "tic-tac-toe" || title === "tic tac toe" || title === "tic-tac-toe") return "gender";
+  if (STD_DIVISION_IDS.has(id) || STD_DIVISION_TITLES.has(title)) return "std_6_8_9_12";
+  return "none";
+}
+function parseClassGrade(raw) {
+  const s = (raw || "").trim().toLowerCase();
+  if (!s) return null;
+  if (/\bhsc\b/.test(s)) return 12;
+  if (/\bssc\b/.test(s)) return 10;
+  const numMatch = s.match(/\b(1[0-2]|[6-9])\b/);
+  if (numMatch && numMatch[1]) {
+    return Number(numMatch[1]);
+  }
+  if (/\b(?:class\s*)?xii\b/.test(s) || /\btwelve\b|\btwelfth\b/.test(s)) return 12;
+  if (/\b(?:class\s*)?xi\b/.test(s) || /\beleven\b|\beleventh\b/.test(s)) return 11;
+  if (/\b(?:class\s*)?x\b/.test(s) || /\bten\b|\btenth\b/.test(s)) return 10;
+  if (/\b(?:class\s*)?ix\b/.test(s) || /\bnine\b|\bninth\b/.test(s)) return 9;
+  if (/\b(?:class\s*)?viii\b/.test(s) || /\beight\b|\beighth\b/.test(s)) return 8;
+  if (/\b(?:class\s*)?vii\b/.test(s) || /\bseven\b|\bseventh\b/.test(s)) return 7;
+  if (/\b(?:class\s*)?vi\b/.test(s) || /\bsix\b|\bsixth\b/.test(s)) return 6;
+  return null;
+}
+function resolveAuthoritativeDivision(input) {
+  const rule = getSegmentDivisionRule(input.segmentId, input.segmentTitle);
+  if (rule === "none") return "";
+  if (rule === "combined") return "Combined (Junior + Senior)";
+  if (rule === "gender") {
+    const g = (input.gender || "").trim().toLowerCase();
+    if (g.startsWith("boy") || g === "male") return "Boys (Classes 6\u201312)";
+    if (g.startsWith("girl") || g === "female") return "Girls (Classes 6\u201312)";
+    throw new Error("Please select Boys or Girls category for Tic Tac Toe.");
+  }
+  const grade = parseClassGrade(input.classBatch);
+  if (rule === "std_6_8_9_12") {
+    if (grade === null) {
+      throw new Error("Please select a valid Class (6\u201312) or HSC/SSC batch so your division can be assigned automatically.");
+    }
+    return grade <= 8 ? "Junior Division (Class 6\u20138)" : "Senior Division (Class 9\u201312)";
+  }
+  if (rule === "lensation_6_10_11_12") {
+    if (grade === null) {
+      throw new Error("Please select a valid Class (6\u201312) or HSC-25+ batch for Lensation.");
+    }
+    const base = grade <= 10 ? "Junior Division (Class 6\u201310)" : "Senior Division (Class 11\u201312)";
+    const sub = (input.subCategory || "").trim().toLowerCase();
+    let subLabel = "";
+    if (sub === "a" || sub.includes("camera") || sub.includes("dslr") || sub.includes("digital")) {
+      subLabel = "A. Digital Camera Photography";
+    } else if (sub === "b" || sub.includes("mobile") || sub.includes("phone")) {
+      subLabel = "B. Mobile Photography";
+    } else {
+      throw new Error("Please choose Digital Camera (A) or Mobile Photography (B) for Lensation.");
+    }
+    return `${base} \u2014 ${subLabel}`;
+  }
+  return "";
+}
 
 // src/lib/drive-upload.ts
+import crypto2 from "node:crypto";
 var MIME_EXT_MAP = {
   "image/jpeg": "jpg",
   "image/jpg": "jpg",
@@ -1580,11 +1609,120 @@ var DISALLOWED_UPLOAD_MIMES = /* @__PURE__ */ new Set([
   "application/xhtml+xml",
   "application/javascript",
   "text/javascript",
+  "application/x-javascript",
   "application/x-msdownload",
+  "application/x-msdos-program",
+  "application/x-executable",
   "application/x-sh",
-  "text/x-shellscript"
+  "application/x-csh",
+  "application/x-httpd-php",
+  "application/x-php",
+  "text/x-shellscript",
+  "text/xml",
+  "application/xml"
 ]);
-function assertSafeUploadMimeType(uploadType, mimeType) {
+var DISALLOWED_EXTENSIONS = /* @__PURE__ */ new Set([
+  "svg",
+  "svgz",
+  "html",
+  "htm",
+  "xhtml",
+  "xml",
+  "xsl",
+  "js",
+  "mjs",
+  "cjs",
+  "ts",
+  "jsx",
+  "tsx",
+  "php",
+  "phtml",
+  "php5",
+  "phar",
+  "sh",
+  "bash",
+  "zsh",
+  "csh",
+  "ksh",
+  "exe",
+  "dll",
+  "so",
+  "dylib",
+  "bin",
+  "msi",
+  "com",
+  "bat",
+  "cmd",
+  "ps1",
+  "vbs",
+  "wsf",
+  "scr",
+  "jar",
+  "jsp",
+  "jspx",
+  "asp",
+  "aspx",
+  "py",
+  "rb",
+  "pl",
+  "cgi",
+  "hta"
+]);
+var MAX_SERVER_IMAGE_BYTES = 5 * 1024 * 1024;
+var HEIF_BRANDS = /* @__PURE__ */ new Set(["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"]);
+var AVIF_BRANDS = /* @__PURE__ */ new Set(["avif", "avis"]);
+function detectSafeImageMimeFromMagicBytes(buf) {
+  if (!buf || buf.length < 4) return null;
+  if (buf.length >= 3 && buf[0] === 255 && buf[1] === 216 && buf[2] === 255) {
+    return "image/jpeg";
+  }
+  if (buf.length >= 8 && buf[0] === 137 && buf[1] === 80 && buf[2] === 78 && buf[3] === 71 && buf[4] === 13 && buf[5] === 10 && buf[6] === 26 && buf[7] === 10) {
+    return "image/png";
+  }
+  if (buf.length >= 12 && buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") {
+    return "image/webp";
+  }
+  if (buf.length >= 6) {
+    const sig6 = buf.subarray(0, 6).toString("ascii");
+    if (sig6 === "GIF87a" || sig6 === "GIF89a") return "image/gif";
+  }
+  if (buf.length >= 2 && buf[0] === 66 && buf[1] === 77) {
+    return "image/bmp";
+  }
+  if (buf[0] === 73 && buf[1] === 73 && buf[2] === 42 && buf[3] === 0 || buf[0] === 77 && buf[1] === 77 && buf[2] === 0 && buf[3] === 42) {
+    return "image/tiff";
+  }
+  if (buf.length >= 12 && buf.subarray(4, 8).toString("ascii") === "ftyp") {
+    const brand = buf.subarray(8, 12).toString("ascii").toLowerCase();
+    if (AVIF_BRANDS.has(brand)) return "image/avif";
+    if (HEIF_BRANDS.has(brand)) return brand === "mif1" || brand === "msf1" ? "image/heif" : "image/heic";
+  }
+  return null;
+}
+function generateUuidStorageName(mimeType, fallbackExt = "bin") {
+  const cleanMime = sanitizeMimeType(mimeType, "application/octet-stream");
+  const ext = (MIME_EXT_MAP[cleanMime] || fallbackExt).replace(/[^a-z0-9]/gi, "").toLowerCase() || "bin";
+  return `${crypto2.randomUUID()}.${ext}`;
+}
+function assertSafeFileExtension(originalFileName) {
+  if (!originalFileName) return;
+  const cleanName = String(originalFileName).trim();
+  const base = cleanName.split(/[\\/]/).pop() || cleanName;
+  const parts = base.split(".");
+  if (parts.length < 2) return;
+  const lastExt = parts[parts.length - 1].toLowerCase().trim();
+  if (DISALLOWED_EXTENSIONS.has(lastExt)) {
+    throw new Error("Unsupported or unsafe file extension.");
+  }
+  for (let i = 1; i < parts.length - 1; i++) {
+    const inner = parts[i].toLowerCase().trim();
+    if (DISALLOWED_EXTENSIONS.has(inner)) {
+      throw new Error("Unsafe double file extension detected.");
+    }
+  }
+}
+function assertSafeUploadMimeType(uploadType, mimeType, originalFileName) {
+  assertSafeFileExtension(originalFileName);
   const clean = sanitizeMimeType(mimeType, "application/octet-stream");
   if (DISALLOWED_UPLOAD_MIMES.has(clean) || clean.startsWith("text/")) {
     throw new Error("Unsupported or unsafe file type.");
@@ -1624,93 +1762,13 @@ var ensurePromise = null;
 async function ensureReferralSchemaReady() {
   if (!ensurePromise) {
     ensurePromise = (async () => {
-      const client = await primaryPool.connect();
       try {
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS public.referral_points_settings (
-            id integer PRIMARY KEY CHECK (id = 1),
-            solo_points integer NOT NULL DEFAULT 3 CHECK (solo_points >= 0 AND solo_points <= 1000),
-            paid_event_points integer NOT NULL DEFAULT 10 CHECK (paid_event_points >= 0 AND paid_event_points <= 1000),
-            free_event_points integer NOT NULL DEFAULT 0 CHECK (free_event_points >= 0 AND free_event_points <= 1000),
-            point_mode text NOT NULL DEFAULT 'max' CHECK (point_mode IN ('max', 'stack', 'category_only')),
-            ca_ref_placeholder text NOT NULL DEFAULT 'e.g. NDC-2027-XXXX (optional)',
-            ca_ref_comment text NOT NULL DEFAULT 'Optional: Enter your Campus Ambassador referral code.',
-            club_member_placeholder text NOT NULL DEFAULT 'Club member full name (optional)',
-            club_member_comment text NOT NULL DEFAULT 'Optional: Referred by an NDOBAC club member? Write their full name.',
-            updated_by text NOT NULL DEFAULT '',
-            updated_at timestamptz NOT NULL DEFAULT now()
-          )
-        `);
-        await client.query(`
-          INSERT INTO public.referral_points_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING
-        `);
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS public.club_member_referrals (
-            id serial PRIMARY KEY,
-            normalized_name text NOT NULL UNIQUE,
-            member_name text NOT NULL,
-            referral_count integer NOT NULL DEFAULT 0 CHECK (referral_count >= 0),
-            total_points integer NOT NULL DEFAULT 0 CHECK (total_points >= 0),
-            segments jsonb NOT NULL DEFAULT '[]'::jsonb,
-            created_at timestamptz NOT NULL DEFAULT now(),
-            updated_at timestamptz NOT NULL DEFAULT now()
-          )
-        `);
-        await client.query(`
-          ALTER TABLE public.naf9_registrations
-            ADD COLUMN IF NOT EXISTS ca_referral_code text NOT NULL DEFAULT '',
-            ADD COLUMN IF NOT EXISTS club_member_ref text NOT NULL DEFAULT '',
-            ADD COLUMN IF NOT EXISTS referral_status text NOT NULL DEFAULT 'none',
-            ADD COLUMN IF NOT EXISTS awarded_points integer NOT NULL DEFAULT 0,
-            ADD COLUMN IF NOT EXISTS points_awarded_at timestamptz
-        `);
-        await client.query(`
-          ALTER TABLE public.ca_registrations
-            ADD COLUMN IF NOT EXISTS referral_count integer NOT NULL DEFAULT 0,
-            ADD COLUMN IF NOT EXISTS total_points integer NOT NULL DEFAULT 0
-        `);
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS public.referral_point_ledger (
-            id serial PRIMARY KEY,
-            registration_id integer NOT NULL UNIQUE REFERENCES public.naf9_registrations(id) ON DELETE CASCADE,
-            reg_id text NOT NULL,
-            ca_registration_id integer REFERENCES public.ca_registrations(id) ON DELETE SET NULL,
-            ca_referral_code text NOT NULL DEFAULT '',
-            club_member_norm text NOT NULL DEFAULT '',
-            club_member_name text NOT NULL DEFAULT '',
-            segment_title text NOT NULL DEFAULT '',
-            amount integer NOT NULL DEFAULT 0,
-            is_solo boolean NOT NULL DEFAULT false,
-            points_awarded integer NOT NULL DEFAULT 0 CHECK (points_awarded >= 0),
-            point_mode_used text NOT NULL DEFAULT 'max' CHECK (point_mode_used IN ('max', 'stack', 'category_only')),
-            awarded_at timestamptz NOT NULL DEFAULT now()
-          )
-        `);
-        await client.query(`ALTER TABLE public.referral_points_settings ENABLE ROW LEVEL SECURITY`).catch(() => {
-        });
-        await client.query(`ALTER TABLE public.club_member_referrals ENABLE ROW LEVEL SECURITY`).catch(() => {
-        });
-        await client.query(`ALTER TABLE public.referral_point_ledger ENABLE ROW LEVEL SECURITY`).catch(() => {
-        });
-        await client.query(`
-          DO $$
-          DECLARE r text;
-          BEGIN
-            REVOKE ALL ON TABLE public.referral_points_settings FROM PUBLIC;
-            REVOKE ALL ON TABLE public.club_member_referrals FROM PUBLIC;
-            REVOKE ALL ON TABLE public.referral_point_ledger FROM PUBLIC;
-            FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
-              IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
-                EXECUTE format('REVOKE ALL ON TABLE public.referral_points_settings FROM %I;', r);
-                EXECUTE format('REVOKE ALL ON TABLE public.club_member_referrals FROM %I;', r);
-                EXECUTE format('REVOKE ALL ON TABLE public.referral_point_ledger FROM %I;', r);
-              END IF;
-            END LOOP;
-          END $$;
-        `).catch(() => {
-        });
-      } finally {
-        client.release();
+        await db.insert(referralPointsSettings).values({ id: 1 }).onConflictDoNothing();
+      } catch (err) {
+        const code = err && typeof err === "object" && "code" in err ? String(err.code || "") : "";
+        if (code === "42P01") {
+          throw err;
+        }
       }
     })().catch((err) => {
       ensurePromise = null;
@@ -1864,6 +1922,29 @@ async function validateOptionalCaReferralCode(raw) {
     throw new Error("Invalid or inactive Campus Ambassador referral code. Leave it blank if you do not have one.");
   }
   return match.caCode;
+}
+async function verifyCaReferralCodePublic(raw) {
+  const code = sanitizeCaReferralCode(raw);
+  if (!code) {
+    return { valid: false, code: "", message: "Please enter a CA code to verify, or leave it blank." };
+  }
+  if (!/^[A-Z0-9-]{3,48}$/.test(code)) {
+    return { valid: false, code, message: "Invalid CA code" };
+  }
+  const [match] = await db.select({
+    caCode: caRegistrations.caCode,
+    fullName: caRegistrations.fullName,
+    institutionName: caRegistrations.institutionName
+  }).from(caRegistrations).where(and(eq2(caRegistrations.caCode, code), eq2(caRegistrations.status, "selected"))).limit(1);
+  if (!match || !match.caCode) {
+    return { valid: false, code, message: "Invalid CA code" };
+  }
+  return {
+    valid: true,
+    code: match.caCode,
+    caName: match.fullName,
+    institution: match.institutionName
+  };
 }
 function computeReferralPoints(settings, reg) {
   const isSolo = (reg.teamMembers || "").trim().length === 0;
@@ -2227,7 +2308,7 @@ async function ensureSubmissionsDriveColumns() {
 }
 var ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function randomToken(len) {
-  const bytes = crypto2.randomBytes(len);
+  const bytes = crypto3.randomBytes(len);
   let out = "";
   for (let i = 0; i < len; i++) {
     out += ALPHABET[bytes[i] % ALPHABET.length];
@@ -2238,7 +2319,7 @@ var TICKET_ALPHANUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 function randomAlphanum(len) {
   let out = "";
   for (let i = 0; i < len; i++) {
-    out += TICKET_ALPHANUM[crypto2.randomInt(0, TICKET_ALPHANUM.length)];
+    out += TICKET_ALPHANUM[crypto3.randomInt(0, TICKET_ALPHANUM.length)];
   }
   return out;
 }
@@ -2746,6 +2827,13 @@ function mapPgUniqueError(err) {
   }
   throw err;
 }
+var SegmentUnavailableError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.statusCode = 403;
+    this.code = "SEGMENT_UNAVAILABLE";
+  }
+};
 var DEFAULT_NAF9_SEGMENT_CATALOG = [
   { id: "pin-point-on-map", title: "Pin Point on Map", category: "SOLO", fee: 200 },
   { id: "survival-saga", title: "Survival Saga", category: "SOLO", fee: 200 },
@@ -2753,13 +2841,17 @@ var DEFAULT_NAF9_SEGMENT_CATALOG = [
   { id: "obstacle-ground", title: "Obstacle Ground", category: "SOLO", fee: 300 },
   { id: "tetris", title: "Tetris", category: "SOLO", fee: 150 },
   { id: "lensation", title: "Lensation", category: "SOLO", fee: 200 },
-  { id: "operation-la-signora", title: "Operation: La Signora", category: "SIGNATURE", fee: 300 },
+  { id: "operation-la-signora", title: "Operation: La Signora", category: "SIGNATURE", fee: 300, revealSoon: true },
   { id: "bingo", title: "Bingo", category: "TEAM", fee: 300 },
   { id: "tic-tac-toe", title: "Tic Tac Toe", category: "TEAM", fee: 300 },
   { id: "futsal", title: "Futsal", category: "SLOT LIMITED", fee: 1e3 },
   { id: "blitzball", title: "Blitzball", category: "SLOT LIMITED", fee: 400 },
   { id: "pacman", title: "Pacman", category: "SLOT LIMITED", fee: 150 }
 ];
+function isSegmentRevealSoonOrClosed(seg) {
+  const st = String(seg.status || "").trim().toLowerCase();
+  return seg.revealSoon === true || seg.registrationClosed === true || st === "closed" || st === "reveal_soon" || st === "reveal soon";
+}
 async function resolveAuthoritativeSegment(rawSegmentId, rawSegmentTitle) {
   const idClean = rawSegmentId.trim().toLowerCase();
   const titleClean = rawSegmentTitle.trim().toLowerCase();
@@ -2780,7 +2872,10 @@ async function resolveAuthoritativeSegment(rawSegmentId, rawSegmentTitle) {
           id: id.slice(0, 60),
           title: title.slice(0, 80),
           category: (category || "INDOOR").slice(0, 20),
-          fee: Math.max(0, Math.min(5e4, Math.round(feeNum)))
+          fee: Math.max(0, Math.min(5e4, Math.round(feeNum))),
+          revealSoon: rec["revealSoon"] === true,
+          registrationClosed: rec["registrationClosed"] === true || rec["closed"] === true,
+          status: typeof rec["status"] === "string" ? rec["status"].trim().toLowerCase() : ""
         });
       }
     }
@@ -2793,7 +2888,7 @@ async function resolveAuthoritativeSegment(rawSegmentId, rawSegmentTitle) {
     (s) => idClean && s.id.toLowerCase() === idClean || titleClean && s.title.toLowerCase() === titleClean
   );
   if (!matched) {
-    throw new Error("Selected segment is not available for registration.");
+    throw new SegmentUnavailableError("Selected segment is not available for registration.");
   }
   return matched;
 }
@@ -2810,10 +2905,22 @@ async function createNaf9Registration(ownerUid, ownerEmail, input) {
     throw new Error("Please enter a valid contact phone number.");
   }
   const authSeg = await resolveAuthoritativeSegment(input.segmentId || "", input.segmentTitle || "");
+  if (isSegmentRevealSoonOrClosed(authSeg)) {
+    throw new SegmentUnavailableError(
+      `"${authSeg.title}" is currently marked as Reveal Soon / closed and is not accepting registrations.`
+    );
+  }
   const segmentId = authSeg.id;
   const segmentTitle = authSeg.title;
   const segmentCategory = authSeg.category;
   const amount = authSeg.fee;
+  const division = resolveAuthoritativeDivision({
+    segmentId,
+    segmentTitle,
+    classBatch,
+    subCategory: input.subCategory,
+    gender: input.gender
+  });
   const existingActiveForUser = await db.select({
     id: naf9Registrations.id,
     status: naf9Registrations.status,
@@ -2853,6 +2960,7 @@ async function createNaf9Registration(ownerUid, ownerEmail, input) {
       participantName,
       institutionName,
       classBatch,
+      division,
       phone,
       segmentId,
       segmentTitle,
@@ -2979,6 +3087,7 @@ async function getMyNaf9PortalData(ownerUid) {
         participantName: r.participantName,
         institutionName: r.institutionName,
         classBatch: r.classBatch,
+        division: r.division || "",
         phone: r.phone,
         segmentId: r.segmentId,
         segmentTitle: r.segmentTitle,
@@ -3048,6 +3157,12 @@ async function getVerifiedLensationRegistrationForUpload(ownerUid, regDbId) {
   if (reg.status !== "verified") {
     throw new Error("Your Lensation payment must be verified before uploading entries.");
   }
+  const liveSeg = await resolveAuthoritativeSegment(reg.segmentId, reg.segmentTitle).catch(() => null);
+  if (liveSeg && isSegmentRevealSoonOrClosed(liveSeg)) {
+    throw new SegmentUnavailableError(
+      `"${reg.segmentTitle}" is currently closed / Reveal Soon and is not accepting uploads.`
+    );
+  }
   return reg;
 }
 async function addNaf9DriveSubmission(ownerUid, regDbId, input) {
@@ -3059,6 +3174,12 @@ async function addNaf9DriveSubmission(ownerUid, regDbId, input) {
   }
   if (reg.status !== "verified") {
     throw new Error("Your Lensation payment must be verified before submitting.");
+  }
+  const liveSeg = await resolveAuthoritativeSegment(reg.segmentId, reg.segmentTitle).catch(() => null);
+  if (liveSeg && isSegmentRevealSoonOrClosed(liveSeg)) {
+    throw new SegmentUnavailableError(
+      `"${reg.segmentTitle}" is currently closed / Reveal Soon and is not accepting submissions.`
+    );
   }
   const payload = typeof input === "string" ? { driveUrl: input } : input || {};
   const hasRichMeta = Boolean(
@@ -3074,9 +3195,9 @@ async function addNaf9DriveSubmission(ownerUid, regDbId, input) {
     fileUrl: validateDriveUrl(String(payload.driveUrl || "")),
     directViewUrl: validateDriveUrl(String(payload.driveUrl || ""))
   };
-  const fileMime = payload.mimeType ? assertSafeUploadMimeType("lensation", sanitizeMimeType(payload.mimeType, "application/octet-stream")) : "text/uri-list";
-  const fileSize = sanitizeFileSize(payload.fileSize);
   const rawName = String(payload.fileName || "").trim();
+  const fileMime = payload.mimeType ? assertSafeUploadMimeType("lensation", sanitizeMimeType(payload.mimeType, "application/octet-stream"), rawName) : "text/uri-list";
+  const fileSize = sanitizeFileSize(payload.fileSize);
   const fileName = rawName ? sanitizeStoredFileName(rawName, "Lensation Entry") : hasRichMeta ? buildStandardizedFileName({
     name: reg.participantName,
     institution: reg.institutionName,
@@ -3150,61 +3271,122 @@ async function deleteNaf9Submission(submissionId, requesterUid, isSuperAdmin) {
   }
   await db.delete(naf9Submissions).where(eq3(naf9Submissions.id, submissionId));
 }
-async function listAdminPayments() {
+function escapeLikePattern(raw) {
+  return raw.replace(/[\\%_]/g, "\\$&");
+}
+function buildAdminPaymentConditions(q) {
+  const conditions = [];
+  const status = (q.status || "").trim().toLowerCase();
+  if (status === "pending" || status === "verified" || status === "rejected") {
+    conditions.push(eq3(naf9Registrations.status, status));
+  }
+  const seg = (q.segment || "").trim();
+  if (seg && seg.toUpperCase() !== "ALL") {
+    conditions.push(or(eq3(naf9Registrations.segmentTitle, seg), eq3(naf9Registrations.segmentId, seg)));
+  }
+  const caFilter = (q.caCode || "").trim().toUpperCase();
+  if (caFilter && caFilter !== "ALL") {
+    if (caFilter === "HAS_CA") {
+      conditions.push(sql2`btrim(coalesce(${naf9Registrations.caReferralCode}, '')) <> ''`);
+    } else if (caFilter === "NO_CA") {
+      conditions.push(sql2`btrim(coalesce(${naf9Registrations.caReferralCode}, '')) = ''`);
+    } else {
+      conditions.push(ilike(naf9Registrations.caReferralCode, `%${escapeLikePattern(caFilter)}%`));
+    }
+  }
+  const search = (q.search || "").trim();
+  if (search) {
+    const pattern = `%${escapeLikePattern(search)}%`;
+    conditions.push(
+      or(
+        ilike(naf9Registrations.participantName, pattern),
+        ilike(naf9Registrations.ownerEmail, pattern),
+        ilike(naf9Registrations.phone, pattern),
+        ilike(naf9Registrations.trxId, pattern),
+        ilike(naf9Registrations.senderNumber, pattern),
+        ilike(naf9Registrations.regId, pattern),
+        ilike(naf9Registrations.ticketId, pattern),
+        ilike(naf9Registrations.institutionName, pattern),
+        ilike(naf9Registrations.caReferralCode, pattern),
+        ilike(naf9Registrations.segmentTitle, pattern)
+      )
+    );
+  }
+  return conditions;
+}
+async function listAdminPayments(query = {}) {
   await Promise.all([
     ensureTicketSecurityColumns(),
     ensureReferralSchemaReady(),
     ensureSubmissionsDriveColumns()
   ]);
-  const [regs, subs] = await Promise.all([
-    db.select().from(naf9Registrations).orderBy(desc3(naf9Registrations.createdAt)).limit(500),
+  const rawPage = Number(query.page);
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const rawSize = Number(query.pageSize);
+  const allowedSizes = [25, 50, 100];
+  const pageSize = allowedSizes.includes(rawSize) ? rawSize : 50;
+  const offset = (page - 1) * pageSize;
+  const conditions = buildAdminPaymentConditions(query);
+  const whereClause = conditions.length ? and2(...conditions) : void 0;
+  const [summaryRows, segRows, totalMatchRows, regs] = await Promise.all([
     db.select({
-      id: naf9Submissions.id,
-      registrationId: naf9Submissions.registrationId,
-      kind: naf9Submissions.kind,
-      fileName: naf9Submissions.fileName,
-      mimeType: naf9Submissions.mimeType,
-      fileSize: naf9Submissions.fileSize,
-      driveUrl: naf9Submissions.driveUrl,
-      driveFileId: naf9Submissions.driveFileId,
-      directViewUrl: naf9Submissions.directViewUrl,
-      createdAt: naf9Submissions.createdAt
-    }).from(naf9Submissions).orderBy(desc3(naf9Submissions.createdAt)).limit(1e3)
+      totalRegistrations: sql2`count(*)::int`,
+      verifiedCount: sql2`count(*) filter (where ${naf9Registrations.status} = 'verified')::int`,
+      pendingCount: sql2`count(*) filter (where ${naf9Registrations.status} = 'pending')::int`,
+      rejectedCount: sql2`count(*) filter (where ${naf9Registrations.status} = 'rejected')::int`,
+      grandTotal: sql2`coalesce(sum(case when ${naf9Registrations.status} = 'verified' then ${naf9Registrations.amount} else 0 end), 0)::int`
+    }).from(naf9Registrations),
+    db.select({
+      title: naf9Registrations.segmentTitle,
+      total: sql2`coalesce(sum(case when ${naf9Registrations.status} = 'verified' then ${naf9Registrations.amount} else 0 end), 0)::int`,
+      paid: sql2`count(*) filter (where ${naf9Registrations.status} = 'verified')::int`,
+      count: sql2`count(*)::int`
+    }).from(naf9Registrations).groupBy(naf9Registrations.segmentTitle).orderBy(asc(naf9Registrations.segmentTitle)),
+    db.select({ total: sql2`count(*)::int` }).from(naf9Registrations).where(whereClause),
+    db.select().from(naf9Registrations).where(whereClause).orderBy(desc3(naf9Registrations.createdAt), desc3(naf9Registrations.id)).limit(pageSize).offset(offset)
   ]);
+  const regIds = regs.map((r) => r.id);
+  const subs = regIds.length > 0 ? await db.select({
+    id: naf9Submissions.id,
+    registrationId: naf9Submissions.registrationId,
+    kind: naf9Submissions.kind,
+    fileName: naf9Submissions.fileName,
+    mimeType: naf9Submissions.mimeType,
+    fileSize: naf9Submissions.fileSize,
+    driveUrl: naf9Submissions.driveUrl,
+    driveFileId: naf9Submissions.driveFileId,
+    directViewUrl: naf9Submissions.directViewUrl,
+    createdAt: naf9Submissions.createdAt
+  }).from(naf9Submissions).where(inArray(naf9Submissions.registrationId, regIds)).orderBy(desc3(naf9Submissions.createdAt)) : [];
   const subsByReg = /* @__PURE__ */ new Map();
   for (const s of subs) {
     const arr = subsByReg.get(s.registrationId) || [];
     arr.push(formatSubmissionMeta(s));
     subsByReg.set(s.registrationId, arr);
   }
-  let grandTotal = 0;
-  let verifiedCount = 0;
-  let pendingCount = 0;
-  let rejectedCount = 0;
-  const segmentTotals = /* @__PURE__ */ new Map();
-  for (const r of regs) {
-    if (r.status === "verified") {
-      grandTotal += Number(r.amount) || 0;
-      verifiedCount++;
-      const cur = segmentTotals.get(r.segmentTitle) || { title: r.segmentTitle, total: 0, paid: 0 };
-      cur.total += Number(r.amount) || 0;
-      cur.paid += 1;
-      segmentTotals.set(r.segmentTitle, cur);
-    } else if (r.status === "pending") {
-      pendingCount++;
-    } else if (r.status === "rejected") {
-      rejectedCount++;
-    }
-  }
+  const sRow = summaryRows[0];
+  const filteredTotal = Number(totalMatchRows[0]?.total) || 0;
+  const totalPages = Math.max(1, Math.ceil(filteredTotal / pageSize));
   return {
     summary: {
-      grandTotal,
-      verifiedCount,
-      pendingCount,
-      rejectedCount,
-      totalRegistrations: regs.length
+      grandTotal: Number(sRow?.grandTotal) || 0,
+      verifiedCount: Number(sRow?.verifiedCount) || 0,
+      pendingCount: Number(sRow?.pendingCount) || 0,
+      rejectedCount: Number(sRow?.rejectedCount) || 0,
+      totalRegistrations: Number(sRow?.totalRegistrations) || 0
     },
-    segmentBreakdown: [...segmentTotals.values()],
+    pagination: {
+      page: Math.min(page, totalPages),
+      pageSize,
+      total: filteredTotal,
+      totalPages
+    },
+    segmentBreakdown: segRows.map((x) => ({
+      title: x.title,
+      total: Number(x.total) || 0,
+      paid: Number(x.paid) || 0,
+      count: Number(x.count) || 0
+    })),
     registrations: regs.map((r) => ({
       id: r.id,
       regId: r.regId,
@@ -3212,6 +3394,7 @@ async function listAdminPayments() {
       participantName: r.participantName,
       institutionName: r.institutionName,
       classBatch: r.classBatch,
+      division: r.division || "",
       phone: r.phone,
       segmentId: r.segmentId,
       segmentTitle: r.segmentTitle,
@@ -3235,6 +3418,87 @@ async function listAdminPayments() {
       createdAt: r.createdAt.toISOString()
     }))
   };
+}
+async function* iterateAdminPaymentsForExport(query = {}, batchSize = 500) {
+  await Promise.all([
+    ensureTicketSecurityColumns(),
+    ensureReferralSchemaReady(),
+    ensureSubmissionsDriveColumns()
+  ]);
+  const safeBatch = Math.max(50, Math.min(1e3, Math.round(batchSize)));
+  const conditions = buildAdminPaymentConditions(query);
+  const whereClause = conditions.length ? and2(...conditions) : void 0;
+  let offset = 0;
+  const maxRows = 5e4;
+  while (offset < maxRows) {
+    const batch = await db.select({
+      id: naf9Registrations.id,
+      regId: naf9Registrations.regId,
+      ticketId: naf9Registrations.ticketId,
+      participantName: naf9Registrations.participantName,
+      institutionName: naf9Registrations.institutionName,
+      classBatch: naf9Registrations.classBatch,
+      division: naf9Registrations.division,
+      ownerEmail: naf9Registrations.ownerEmail,
+      phone: naf9Registrations.phone,
+      segmentTitle: naf9Registrations.segmentTitle,
+      segmentCategory: naf9Registrations.segmentCategory,
+      amount: naf9Registrations.amount,
+      paymentMethod: naf9Registrations.paymentMethod,
+      senderNumber: naf9Registrations.senderNumber,
+      trxId: naf9Registrations.trxId,
+      teamMembers: naf9Registrations.teamMembers,
+      caReferralCode: naf9Registrations.caReferralCode,
+      clubMemberRef: naf9Registrations.clubMemberRef,
+      referralStatus: naf9Registrations.referralStatus,
+      awardedPoints: naf9Registrations.awardedPoints,
+      status: naf9Registrations.status,
+      rejectionReason: naf9Registrations.rejectionReason,
+      verifiedBy: naf9Registrations.verifiedBy,
+      createdAt: naf9Registrations.createdAt
+    }).from(naf9Registrations).where(whereClause).orderBy(desc3(naf9Registrations.createdAt), desc3(naf9Registrations.id)).limit(safeBatch).offset(offset);
+    if (!batch.length) break;
+    const ids = batch.map((r) => r.id);
+    const subs = await db.select({
+      registrationId: naf9Submissions.registrationId,
+      driveUrl: naf9Submissions.driveUrl
+    }).from(naf9Submissions).where(inArray(naf9Submissions.registrationId, ids));
+    const urlsByReg = /* @__PURE__ */ new Map();
+    for (const s of subs) {
+      if (!s.driveUrl) continue;
+      const arr = urlsByReg.get(s.registrationId) || [];
+      arr.push(s.driveUrl);
+      urlsByReg.set(s.registrationId, arr);
+    }
+    yield batch.map((r) => ({
+      regId: r.regId,
+      ticketId: r.ticketId || "",
+      participantName: r.participantName,
+      institutionName: r.institutionName,
+      classBatch: r.classBatch,
+      division: r.division || "",
+      ownerEmail: r.ownerEmail,
+      phone: r.phone,
+      segmentTitle: r.segmentTitle,
+      segmentCategory: r.segmentCategory,
+      amount: r.amount,
+      paymentMethod: r.paymentMethod,
+      senderNumber: r.senderNumber,
+      trxId: r.trxId,
+      teamMembers: r.teamMembers,
+      caReferralCode: r.caReferralCode || "",
+      clubMemberRef: r.clubMemberRef || "",
+      referralStatus: r.referralStatus || "none",
+      awardedPoints: Number(r.awardedPoints) || 0,
+      status: r.status,
+      rejectionReason: r.rejectionReason || "",
+      verifiedBy: r.verifiedBy || "",
+      driveUrls: (urlsByReg.get(r.id) || []).join(" | "),
+      createdAt: r.createdAt.toISOString()
+    }));
+    if (batch.length < safeBatch) break;
+    offset += batch.length;
+  }
 }
 async function verifyRegistrationPayment(regDbId, actorEmail, actorUid) {
   await ensureReferralSchemaReady();
@@ -3376,7 +3640,7 @@ async function deleteRegistrationAdmin(regDbId, actorEmail, actorUid) {
 // src/db/gate.ts
 var CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function generateReadableCode() {
-  const bytes = crypto3.randomBytes(8);
+  const bytes = crypto4.randomBytes(8);
   let raw = "";
   for (let i = 0; i < 8; i++) {
     raw += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
@@ -3391,20 +3655,20 @@ function maskCode(formatted) {
   return `\u2022\u2022\u2022\u2022-${clean.slice(-4)}`;
 }
 function hashGateCode(normalizedCode, salt) {
-  return crypto3.createHmac("sha256", salt).update(normalizedCode, "utf8").digest("hex");
+  return crypto4.createHmac("sha256", salt).update(normalizedCode, "utf8").digest("hex");
 }
 function safeHexEqual(aHex, bHex) {
   if (aHex.length !== bHex.length) return false;
-  return crypto3.timingSafeEqual(Buffer.from(aHex, "hex"), Buffer.from(bHex, "hex"));
+  return crypto4.timingSafeEqual(Buffer.from(aHex, "hex"), Buffer.from(bHex, "hex"));
 }
-function escapeLikePattern(input) {
+function escapeLikePattern2(input) {
   return input.replace(/[\\%_]/g, "\\$&");
 }
 function generateOpaqueTicketId(segmentTitle = "") {
   return generateUnifiedTicketId(segmentTitle);
 }
 function generateOpaqueRegId() {
-  return `N9R-${crypto3.randomBytes(4).toString("hex").toUpperCase()}`;
+  return `N9R-${crypto4.randomBytes(4).toString("hex").toUpperCase()}`;
 }
 function formatPass(row) {
   return {
@@ -3429,7 +3693,7 @@ async function generateGateCodePair(rawLabel, expiresInHours, actorEmail, actorU
   }
   const code1 = generateReadableCode();
   const code2 = generateReadableCode();
-  const salt = crypto3.randomBytes(16).toString("hex");
+  const salt = crypto4.randomBytes(16).toString("hex");
   const code1Hash = hashGateCode(normalizeCode(code1), salt);
   const code2Hash = hashGateCode(normalizeCode(code2), salt);
   const [created] = await db.insert(gateCodePairs).values({
@@ -3588,7 +3852,7 @@ async function unlockGateSession(rawCode1, rawCode2, rawVolunteer) {
   if (!matchedPair) {
     return null;
   }
-  const sessionId = `gs_${crypto3.randomBytes(24).toString("base64url")}`;
+  const sessionId = `gs_${crypto4.randomBytes(24).toString("base64url")}`;
   const defaultSessionExpiry = new Date(now + 24 * 60 * 60 * 1e3);
   const expiresAt = matchedPair.expiresAt && matchedPair.expiresAt.getTime() < defaultSessionExpiry.getTime() ? matchedPair.expiresAt : defaultSessionExpiry;
   await db.insert(gateSessions).values({
@@ -3709,9 +3973,9 @@ async function verifyAndCheckInPass(rawQrOrTicketId, rawScannedBy, _rawScannedAt
   const lookupCond = matchField === "qrJti" ? eq4(participants.qrJti, lookup) : matchField === "ticketId" ? eq4(participants.ticketId, lookup) : or2(eq4(participants.ticketId, lookup), eq4(participants.regId, lookup));
   const [checkedIn] = await db.update(participants).set({
     status: "checked_in",
-    scannedAt: sql2`now()`,
+    scannedAt: sql3`now()`,
     scannedBy,
-    updatedAt: sql2`now()`
+    updatedAt: sql3`now()`
   }).where(and3(lookupCond, eq4(participants.status, "verified"), eq4(participants.qrRevoked, false))).returning();
   if (checkedIn) {
     await logAuditEvent(
@@ -3806,12 +4070,12 @@ async function searchGatePasses(rawQuery, sessionId) {
   if (!q) {
     return { status: 200, body: { results: [] } };
   }
-  const pattern = `%${escapeLikePattern(q)}%`;
+  const pattern = `%${escapeLikePattern2(q)}%`;
   const rows = await db.select().from(participants).where(
     or2(
-      ilike(participants.ticketId, pattern),
-      ilike(participants.regId, pattern),
-      ilike(participants.participantName, pattern)
+      ilike2(participants.ticketId, pattern),
+      ilike2(participants.regId, pattern),
+      ilike2(participants.participantName, pattern)
     )
   ).orderBy(desc4(participants.updatedAt)).limit(8);
   return {
@@ -3933,31 +4197,68 @@ async function createParticipantPass(input) {
   }
   throw new Error("Failed to generate unique ticket ID.");
 }
-async function listParticipantsForAdmin() {
+async function listParticipantsForAdmin(query = {}) {
   await ensureTicketSecurityColumns();
-  const rows = await db.select().from(participants).orderBy(desc4(participants.createdAt)).limit(200);
-  let checkedIn = 0;
-  let pending = 0;
-  for (const r of rows) {
-    if (r.status === "checked_in") checkedIn++;
-    else if (r.status !== "cancelled") pending++;
+  const rawPage = Number(query.page);
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const rawSize = Number(query.pageSize);
+  const allowedSizes = [25, 50, 100];
+  const pageSize = allowedSizes.includes(rawSize) ? rawSize : 50;
+  const offset = (page - 1) * pageSize;
+  const conditions = [];
+  const status = (query.status || "").trim().toLowerCase();
+  if (status === "pending" || status === "verified" || status === "checked_in" || status === "cancelled") {
+    conditions.push(eq4(participants.status, status));
   }
+  const search = (query.search || "").trim();
+  if (search) {
+    const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+    conditions.push(
+      or2(
+        ilike2(participants.ticketId, pattern),
+        ilike2(participants.regId, pattern),
+        ilike2(participants.participantName, pattern),
+        ilike2(participants.institutionName, pattern),
+        ilike2(participants.email, pattern),
+        ilike2(participants.phone, pattern)
+      )
+    );
+  }
+  const whereClause = conditions.length ? and3(...conditions) : void 0;
+  const [statRows, totalMatchRows, rows] = await Promise.all([
+    db.select({
+      total: sql3`count(*)::int`,
+      checkedIn: sql3`count(*) filter (where ${participants.status} = 'checked_in')::int`,
+      pending: sql3`count(*) filter (where ${participants.status} not in ('checked_in', 'cancelled'))::int`
+    }).from(participants),
+    db.select({ total: sql3`count(*)::int` }).from(participants).where(whereClause),
+    db.select().from(participants).where(whereClause).orderBy(desc4(participants.createdAt), desc4(participants.id)).limit(pageSize).offset(offset)
+  ]);
+  const st = statRows[0];
+  const filteredTotal = Number(totalMatchRows[0]?.total) || 0;
+  const totalPages = Math.max(1, Math.ceil(filteredTotal / pageSize));
   return {
     stats: {
-      total: rows.length,
-      checkedIn,
-      pending
+      total: Number(st?.total) || 0,
+      checkedIn: Number(st?.checkedIn) || 0,
+      pending: Number(st?.pending) || 0
+    },
+    pagination: {
+      page: Math.min(page, totalPages),
+      pageSize,
+      total: filteredTotal,
+      totalPages
     },
     participants: rows.map(formatPass)
   };
 }
 
 // src/lib/upload-token.ts
-import crypto4 from "node:crypto";
+import crypto5 from "node:crypto";
 var UPLOAD_TOKEN_TTL_MS = 20 * 60 * 1e3;
 var DEFAULT_MAX_UPLOAD_BYTES = 2e9;
 function generateUploadId() {
-  return `u_${crypto4.randomBytes(12).toString("hex")}`;
+  return `u_${crypto5.randomBytes(12).toString("hex")}`;
 }
 function createSignedUploadToken(secret, params) {
   const cleanSecret = String(secret || "").trim();
@@ -3981,7 +4282,7 @@ function createSignedUploadToken(secret, params) {
     exp: expiresAt
   };
   const payloadB64 = Buffer.from(JSON.stringify(claims), "utf8").toString("base64url");
-  const sigB64 = crypto4.createHmac("sha256", cleanSecret).update(payloadB64, "utf8").digest("base64url");
+  const sigB64 = crypto5.createHmac("sha256", cleanSecret).update(payloadB64, "utf8").digest("base64url");
   return {
     uploadToken: `${payloadB64}.${sigB64}`,
     uploadId,
@@ -3990,7 +4291,7 @@ function createSignedUploadToken(secret, params) {
 }
 
 // src/db/ca.ts
-import crypto5 from "node:crypto";
+import crypto6 from "node:crypto";
 import { and as and4, desc as desc5, eq as eq5, isNull as isNull2, or as or3 } from "drizzle-orm";
 var STOP_WORDS = /* @__PURE__ */ new Set([
   "of",
@@ -4389,20 +4690,8 @@ function deriveInstitutionCode(institutionName) {
 }
 function generateCaCode(instCode) {
   const cleanCode = (instCode || "GEN").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "GEN";
-  const random3 = String(crypto5.randomInt(0, 1e3)).padStart(3, "0");
-  return `NAF9-CA-${cleanCode}-${random3}`;
-}
-function detectImageMagicMime(buf) {
-  if (buf.length >= 3 && buf[0] === 255 && buf[1] === 216 && buf[2] === 255) {
-    return "image/jpeg";
-  }
-  if (buf.length >= 8 && buf[0] === 137 && buf[1] === 80 && buf[2] === 78 && buf[3] === 71 && buf[4] === 13 && buf[5] === 10 && buf[6] === 26 && buf[7] === 10) {
-    return "image/png";
-  }
-  if (buf.length >= 12 && buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") {
-    return "image/webp";
-  }
-  return null;
+  const random4 = String(crypto6.randomInt(0, 1e4)).padStart(4, "0");
+  return `NAF9-CA-${cleanCode}-${random4}`;
 }
 function parseValidatedPhoto(rawBase64, rawMime) {
   let cleanB64 = String(rawBase64 || "").trim();
@@ -4430,9 +4719,12 @@ function parseValidatedPhoto(rawBase64, rawMime) {
   if (buf.length > MAX_CA_PHOTO_BYTES) {
     throw new Error("Applicant photo must be 2 MB or smaller.");
   }
-  const detected = detectImageMagicMime(buf);
-  if (!detected) {
+  const detected = detectSafeImageMimeFromMagicBytes(buf);
+  if (detected !== "image/jpeg" && detected !== "image/png" && detected !== "image/webp") {
     throw new Error("Invalid image file. Only genuine JPG, PNG, or WebP photos are allowed.");
+  }
+  if (declaredMime && declaredMime !== detected) {
+    throw new Error("Uploaded photo content does not match its declared file type.");
   }
   return { buffer: buf, mime: detected };
 }
@@ -4561,7 +4853,7 @@ function mergeCaSettings(raw) {
     if (!label) continue;
     let id = typeof q["id"] === "string" ? q["id"].trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48) : "";
     if (!id || seenIds.has(id)) {
-      id = `q_${crypto5.randomBytes(4).toString("hex")}`;
+      id = `q_${crypto6.randomBytes(4).toString("hex")}`;
     }
     seenIds.add(id);
     const placeholder = typeof q["placeholder"] === "string" ? q["placeholder"].trim().slice(0, 240) : "";
@@ -4863,12 +5155,7 @@ async function registerCampusAmbassador(ownerUid, ownerEmail, input) {
     photoData = photo.buffer;
     photoMime = photo.mime;
     photoFileSize = photo.buffer.length;
-    photoFileName = buildStandardizedFileName({
-      name: fullName,
-      institution: institutionName,
-      label: "CA",
-      mimeType: photo.mime
-    });
+    photoFileName = generateUuidStorageName(photo.mime, "jpg");
   } else {
     throw new Error("Your picture is required.");
   }
@@ -5044,12 +5331,7 @@ async function updateMyCaRegistration(ownerUid, ownerEmail, rawBody) {
     nextPhotoUrl = "";
     nextPhotoDirectUrl = "";
     nextPhotoFileSize = parsed.buffer.length;
-    nextPhotoFileName = buildStandardizedFileName({
-      name: fullName,
-      institution: existing.institutionName,
-      label: "CA",
-      mimeType: parsed.mime
-    });
+    nextPhotoFileName = generateUuidStorageName(parsed.mime, "jpg");
   } else if (!nextPhotoUrl && !nextPhotoDirectUrl && (!nextPhotoData || nextPhotoData.length === 0)) {
     throw new Error("Applicant picture is required.");
   }
@@ -5615,7 +5897,7 @@ function buildReadOnlyXlsxBuffer(options) {
 }
 
 // src/lib/sheets-backup.ts
-import crypto6 from "node:crypto";
+import crypto7 from "node:crypto";
 import net from "node:net";
 var state = {
   state: "idle",
@@ -5693,7 +5975,7 @@ function createBackupSyncToken(secret) {
     exp: now + 5 * 60 * 1e3
   };
   const payloadB64 = Buffer.from(JSON.stringify(claims), "utf8").toString("base64url");
-  const sigB64 = crypto6.createHmac("sha256", secret).update(payloadB64, "utf8").digest("base64url");
+  const sigB64 = crypto7.createHmac("sha256", secret).update(payloadB64, "utf8").digest("base64url");
   return `${payloadB64}.${sigB64}`;
 }
 function getSheetsBackupStatus() {
@@ -5810,13 +6092,42 @@ var firebase_applet_config_default = {
 };
 
 // src/lib/firebase-admin.ts
-var projectId = (process.env["FIREBASE_PROJECT_ID"] || firebase_applet_config_default.projectId || "").trim();
+var clientProjectId = (process.env["VITE_FIREBASE_PROJECT_ID"] || firebase_applet_config_default.projectId || "").trim();
+var envServerProjectId = (process.env["FIREBASE_PROJECT_ID"] || "").trim();
+if (envServerProjectId && clientProjectId && envServerProjectId !== clientProjectId) {
+  console.warn(
+    `[FirebaseAdmin] FIREBASE_PROJECT_ID ("${envServerProjectId}") does not match the client Firebase project ("${clientProjectId}"). Using "${clientProjectId}" to verify tokens. Update or remove the stale FIREBASE_PROJECT_ID secret.`
+  );
+}
+var projectId = clientProjectId || envServerProjectId;
 var adminApp = getApps().length ? getApp() : initializeApp({
   projectId
 });
 var adminAuth = getAuth(adminApp);
 
 // src/middleware/auth.ts
+var isProd = process.env["NODE_ENV"] === "production";
+function respondSyncError(res, error) {
+  const message = error instanceof Error ? error.message : "";
+  if (message.includes("already bound to another identity")) {
+    res.status(409).json({
+      error: "This email address is already linked to a different sign-in account.",
+      code: "EMAIL_IDENTITY_CONFLICT"
+    });
+    return;
+  }
+  if (isPgAuthError(error) || message.includes("Database password authentication failed")) {
+    res.status(503).json({
+      error: isProd ? "Sign-in succeeded, but the database is temporarily unavailable. Please try again shortly." : "Sign-in succeeded, but database password authentication failed. Check Cloud SQL credentials and restart.",
+      code: "DB_AUTH_FAILED"
+    });
+    return;
+  }
+  res.status(503).json({
+    error: "Sign-in succeeded, but the server could not load your account right now. Please try again shortly.",
+    code: "DB_UNAVAILABLE"
+  });
+}
 function getSupabaseAuthConfig() {
   const url = (process.env["SUPABASE_URL"] || process.env["VITE_SUPABASE_URL"] || "").trim().replace(/\/+$/, "");
   const anonKey = (process.env["SUPABASE_ANON_KEY"] || process.env["VITE_SUPABASE_ANON_KEY"] || "").trim();
@@ -5856,20 +6167,30 @@ var requireAuth = async (req, res, next) => {
     res.status(401).json({ error: "Unauthorized: Empty sign-in token." });
     return;
   }
+  let decoded = null;
+  let firebaseVerifyError = null;
   try {
-    const decoded = await adminAuth.verifyIdToken(token);
+    decoded = await adminAuth.verifyIdToken(token);
+  } catch (err) {
+    firebaseVerifyError = err;
+    decoded = null;
+  }
+  if (decoded) {
     req.user = decoded;
     req.signInProvider = decoded.firebase?.sign_in_provider || "firebase";
-    const dbUser = await syncAuthenticatedUser(
-      decoded.uid,
-      decoded.email ?? "",
-      typeof decoded.name === "string" ? decoded.name : "",
-      decoded.email_verified === true
-    );
-    req.dbUser = dbUser;
-    next();
+    try {
+      const dbUser = await syncAuthenticatedUser(
+        decoded.uid,
+        decoded.email ?? "",
+        typeof decoded.name === "string" ? decoded.name : "",
+        decoded.email_verified === true
+      );
+      req.dbUser = dbUser;
+      next();
+    } catch (syncError) {
+      respondSyncError(res, syncError);
+    }
     return;
-  } catch {
   }
   const sbUser = await verifySupabaseAccessToken(token);
   if (sbUser && sbUser.id) {
@@ -5881,19 +6202,34 @@ var requireAuth = async (req, res, next) => {
       req.dbUser = dbUser;
       req.signInProvider = "supabase";
       next();
-      return;
     } catch (error) {
       console.error("Supabase user sync error:", error);
+      respondSyncError(res, error);
+    }
+    return;
+  }
+  if (firebaseVerifyError) {
+    const code = typeof firebaseVerifyError === "object" && "code" in firebaseVerifyError ? String(firebaseVerifyError.code || "") : "";
+    const msg = firebaseVerifyError instanceof Error ? firebaseVerifyError.message : String(firebaseVerifyError);
+    console.warn("Firebase verifyIdToken failed:", code || "unknown", msg.slice(0, 220));
+    if (!isProd) {
+      const detail = /incorrect "aud"|incorrect "iss"|audience/i.test(msg) ? "FIREBASE_PROJECT_ID does not match your Firebase client project." : code === "auth/id-token-expired" ? "Your sign-in token expired. Please sign in again." : msg.slice(0, 140);
+      res.status(401).json({
+        error: `Unauthorized: Invalid or expired session. (${detail})`,
+        code: code || "INVALID_SESSION"
+      });
+      return;
     }
   }
   res.status(401).json({ error: "Unauthorized: Invalid or expired session." });
 };
-var requireGoogleSignIn = (req, res, next) => {
+var requireCaAccount = (req, res, next) => {
   const isGoogle = req.signInProvider === "google.com" && Boolean(req.user?.email) && req.user?.email_verified === true;
-  if (!isGoogle) {
+  const isEmailPassword = req.signInProvider === "password" && Boolean(req.user?.email && req.user.email.includes("@"));
+  if (!isGoogle && !isEmailPassword) {
     res.status(403).json({
-      error: "Google Sign-In required: Please sign in with your verified Google account to access Campus Ambassador registration.",
-      code: "GOOGLE_SIGNIN_REQUIRED"
+      error: "Please sign in with your Email & Password or Google account to access Campus Ambassador registration.",
+      code: "CA_SIGNIN_REQUIRED"
     });
     return;
   }
@@ -5908,9 +6244,9 @@ var requireSuperAdmin = (req, res, next) => {
 };
 
 // src/middleware/gateAuth.ts
-import crypto7 from "crypto";
+import crypto8 from "crypto";
 function sha256Digest(value) {
-  return crypto7.createHash("sha256").update(value, "utf8").digest();
+  return crypto8.createHash("sha256").update(value, "utf8").digest();
 }
 var MIN_GATE_SECRET_LENGTH = 16;
 var requireGateSecret = (req, res, next) => {
@@ -5936,7 +6272,7 @@ var requireGateSecret = (req, res, next) => {
   }
   const expectedBuf = sha256Digest(expected);
   const providedBuf = sha256Digest(provided);
-  if (!crypto7.timingSafeEqual(expectedBuf, providedBuf)) {
+  if (!crypto8.timingSafeEqual(expectedBuf, providedBuf)) {
     res.status(401).json({ error: "Unauthorized: Invalid gate API secret." });
     return;
   }
@@ -6189,457 +6525,302 @@ async function scannerConfirmCheckin(sessionToken, verificationToken) {
   }
 }
 
-// src/db/backup-sync.ts
-var SYNC_TABLES = [
-  {
-    name: "users",
-    pk: "id",
-    hasSerial: true,
-    columns: [
-      "id",
-      "uid",
-      "email",
-      "display_name",
-      "role",
-      "active",
-      "allowed_pages",
-      "granted_by",
-      "created_at",
-      "updated_at"
-    ]
-  },
-  {
-    name: "access_requests",
-    pk: "id",
-    hasSerial: true,
-    columns: [
-      "id",
-      "uid",
-      "email",
-      "display_name",
-      "note",
-      "status",
-      "reviewed_by",
-      "reviewed_at",
-      "created_at",
-      "updated_at"
-    ]
-  },
-  {
-    name: "site_sections",
-    pk: "key",
-    hasSerial: false,
-    columns: ["key", "data", "updated_by", "updated_at"]
-  },
-  {
-    name: "audit_logs",
-    pk: "id",
-    hasSerial: true,
-    columns: ["id", "actor_email", "actor_uid", "action", "target", "details", "created_at"]
-  },
-  {
-    name: "gate_code_pairs",
-    pk: "id",
-    hasSerial: true,
-    columns: [
-      "id",
-      "label",
-      "salt",
-      "code1_hash",
-      "code2_hash",
-      "code1_hint",
-      "code2_hint",
-      "status",
-      "expires_at",
-      "created_by",
-      "revoked_by",
-      "revoked_at",
-      "created_at"
-    ]
-  },
-  {
-    name: "gate_sessions",
-    pk: "id",
-    hasSerial: true,
-    columns: [
-      "id",
-      "session_id",
-      "code_pair_id",
-      "volunteer_name",
-      "status",
-      "expires_at",
-      "last_seen_at",
-      "closed_at",
-      "created_at"
-    ]
-  },
-  {
-    name: "participants",
-    pk: "id",
-    hasSerial: true,
-    columns: [
-      "id",
-      "ticket_id",
-      "reg_id",
-      "owner_uid",
-      "participant_name",
-      "institution_name",
-      "class_batch",
-      "email",
-      "phone",
-      "segments",
-      "payment_method",
-      "trx_id",
-      "team_members",
-      "status",
-      "qr_jti",
-      "qr_revoked",
-      "ticket_email_sent_at",
-      "scanned_at",
-      "scanned_by",
-      "created_at",
-      "updated_at"
-    ]
-  },
-  {
-    name: "naf9_registrations",
-    pk: "id",
-    hasSerial: true,
-    columns: [
-      "id",
-      "reg_id",
-      "owner_uid",
-      "owner_email",
-      "participant_name",
-      "institution_name",
-      "class_batch",
-      "phone",
-      "segment_id",
-      "segment_title",
-      "segment_category",
-      "amount",
-      "payment_method",
-      "sender_number",
-      "trx_id",
-      "team_members",
-      "status",
-      "rejection_reason",
-      "ticket_id",
-      "ticket_email_sent_at",
-      "verified_by",
-      "verified_at",
-      "created_at",
-      "updated_at"
-    ]
-  },
-  {
-    name: "naf9_submissions",
-    pk: "id",
-    hasSerial: true,
-    columns: [
-      "id",
-      "registration_id",
-      "owner_uid",
-      "kind",
-      "file_name",
-      "mime_type",
-      "file_size",
-      "file_data",
-      "drive_url",
-      "drive_file_id",
-      "direct_view_url",
-      "created_at"
-    ]
-  },
-  {
-    name: "payment_methods",
-    pk: "id",
-    hasSerial: true,
-    columns: [
-      "id",
-      "code",
-      "name",
-      "account_number",
-      "account_type",
-      "instructions",
-      "require_trx_id",
-      "trx_min_len",
-      "trx_max_len",
-      "trx_regex",
-      "trx_placeholder",
-      "enabled",
-      "sort_order",
-      "created_at",
-      "updated_at"
-    ]
-  },
-  {
-    name: "ca_registrations",
-    pk: "id",
-    hasSerial: true,
-    columns: [
-      "id",
-      "owner_uid",
-      "owner_email",
-      "full_name",
-      "institution_name",
-      "institution_code",
-      "institution_norm",
-      "branch",
-      "educational_level",
-      "class_name",
-      "roll_no",
-      "phone",
-      "whatsapp_number",
-      "facebook_url",
-      "instagram_url",
-      "social_followers",
-      "previous_experience",
-      "ca_achievement",
-      "estimated_participants",
-      "institutional_clubs",
-      "extra_curricular_activities",
-      "obac_member_ref",
-      "acknowledged",
-      "acknowledged_at",
-      "custom_answers",
-      "photo_data",
-      "photo_mime",
-      "photo_file_id",
-      "photo_url",
-      "photo_direct_url",
-      "photo_file_name",
-      "photo_file_size",
-      "ca_code",
-      "referral_count",
-      "total_points",
-      "status",
-      "email_sent_at",
-      "ca_selection_email_sent_at",
-      "selected_by",
-      "selected_at",
-      "created_at",
-      "updated_at"
-    ]
-  }
-];
-var JSONB_COLUMNS = /* @__PURE__ */ new Set(["allowed_pages", "data", "segments", "custom_answers"]);
-var syncState = {
-  state: "idle",
-  lastSyncAt: null,
-  lastError: null,
-  lastCounts: {}
-};
-var activeSyncPromise = null;
-var debounceTimer2 = null;
-var intervalTimer = null;
-var AUTO_SYNC_INTERVAL_MS = 10 * 60 * 1e3;
-function serializeCell(col, val) {
-  if (val === void 0) return null;
-  if (val === null) return null;
-  if (JSONB_COLUMNS.has(col)) return JSON.stringify(val);
-  return val;
-}
-async function getPublicColumnMap(runner) {
-  const { rows } = await runner.query(`
-    SELECT table_name, column_name
-    FROM information_schema.columns
-    WHERE table_schema = 'public'
-  `);
-  const map = /* @__PURE__ */ new Map();
-  for (const r of rows) {
-    const t = String(r["table_name"] || "");
-    const c = String(r["column_name"] || "");
-    if (!t || !c) continue;
-    let set = map.get(t);
-    if (!set) {
-      set = /* @__PURE__ */ new Set();
-      map.set(t, set);
-    }
-    set.add(c);
-  }
-  return map;
-}
-async function copyTableRows(source, destClient, spec, columns, mode) {
-  const colList = columns.map((c) => `"${c}"`).join(", ");
-  const { rows } = await source.query(`SELECT ${colList} FROM "${spec.name}"`);
-  const ids = [];
-  const updateCols = columns.filter((c) => c !== spec.pk);
-  const conflictClause = mode === "mirror" && updateCols.length > 0 ? `ON CONFLICT ("${spec.pk}") DO UPDATE SET ${updateCols.map((c) => `"${c}" = EXCLUDED."${c}"`).join(", ")}` : `ON CONFLICT DO NOTHING`;
-  const placeholders = columns.map((_, i) => `$${i + 1}`).join(", ");
-  const upsertSql = `INSERT INTO "${spec.name}" (${colList}) VALUES (${placeholders}) ${conflictClause}`;
-  for (const row of rows) {
-    ids.push(row[spec.pk]);
-    const values = columns.map((c) => serializeCell(c, row[c]));
-    await destClient.query(upsertSql, values);
-  }
-  return { count: rows.length, ids };
-}
-async function syncSequence(destClient, spec) {
-  if (!spec.hasSerial) return;
-  await destClient.query(
-    `SELECT CASE
-       WHEN pg_get_serial_sequence($1, $2) IS NOT NULL THEN
-         setval(
-           pg_get_serial_sequence($1, $2),
-           COALESCE((SELECT MAX("${spec.pk}") FROM "${spec.name}"), 1),
-           EXISTS (SELECT 1 FROM "${spec.name}")
-         )
-       ELSE 1
-     END`,
-    [`public.${spec.name}`, spec.pk]
-  );
-}
-async function pruneDeletedRows(destClient, spec, keepIds) {
-  if (keepIds.length === 0) {
-    await destClient.query(`DELETE FROM "${spec.name}"`);
-    return;
-  }
-  const cast = spec.hasSerial ? "int[]" : "text[]";
-  await destClient.query(`DELETE FROM "${spec.name}" WHERE NOT ("${spec.pk}" = ANY($1::${cast}))`, [
-    keepIds
-  ]);
-}
-function sanitizeDbError(err) {
-  const raw = err instanceof Error ? err.message : "Backup sync failed.";
-  return raw.replace(/postgres(?:ql)?:\/\/\S+/gi, "[database-url]").slice(0, 260);
-}
-function getBackupStatus() {
-  const info = getDbModeInfo();
-  return {
-    primary: info.primary,
-    backupConfigured: info.backupConfigured,
-    state: syncState.state,
-    lastSyncAt: syncState.lastSyncAt,
-    lastError: syncState.lastError,
-    lastCounts: { ...syncState.lastCounts },
-    autoSyncIntervalMinutes: AUTO_SYNC_INTERVAL_MS / 6e4
-  };
-}
-function runOneWayBackupSync() {
-  const backupPool = getBackupPool();
-  const info = getDbModeInfo();
-  if (info.primary !== "supabase" || !backupPool) {
-    return Promise.resolve(getBackupStatus());
-  }
-  if (activeSyncPromise) return activeSyncPromise;
-  syncState.state = "syncing";
-  syncState.lastError = null;
-  activeSyncPromise = (async () => {
-    const destClient = await backupPool.connect();
-    const counts = {};
-    const keepMap = /* @__PURE__ */ new Map();
-    const syncedSpecs = [];
-    try {
-      await ensureCaTableOnConnection(primaryPool).catch(() => false);
-      await ensureCaTableOnConnection(destClient).catch(() => false);
-      const [srcColsMap, dstColsMap] = await Promise.all([
-        getPublicColumnMap(primaryPool),
-        getPublicColumnMap(destClient)
-      ]);
-      await destClient.query("BEGIN");
-      for (const spec of SYNC_TABLES) {
-        const srcCols = srcColsMap.get(spec.name);
-        const dstCols = dstColsMap.get(spec.name);
-        if (!srcCols || !dstCols) {
-          continue;
-        }
-        const commonCols = spec.columns.filter((c) => srcCols.has(c) && dstCols.has(c));
-        if (!commonCols.includes(spec.pk)) {
-          continue;
-        }
-        const res = await copyTableRows(primaryPool, destClient, spec, commonCols, "mirror");
-        counts[spec.name] = res.count;
-        keepMap.set(spec.name, res.ids);
-        syncedSpecs.push(spec);
-      }
-      for (const spec of [...syncedSpecs].reverse()) {
-        await pruneDeletedRows(destClient, spec, keepMap.get(spec.name) || []);
-        await syncSequence(destClient, spec);
-      }
-      await destClient.query("COMMIT");
-      syncState.state = "ok";
-      syncState.lastSyncAt = (/* @__PURE__ */ new Date()).toISOString();
-      syncState.lastError = null;
-      syncState.lastCounts = counts;
-    } catch (err) {
-      await destClient.query("ROLLBACK").catch(() => {
-      });
-      syncState.state = "error";
-      syncState.lastError = sanitizeDbError(err);
-      console.error("One-way backup sync failed:", syncState.lastError);
-    } finally {
-      destClient.release();
-      activeSyncPromise = null;
-    }
-    return getBackupStatus();
-  })();
-  return activeSyncPromise;
-}
-async function importExistingCloudSqlToSupabase() {
-  const backupPool = getBackupPool();
-  const info = getDbModeInfo();
-  if (info.primary !== "supabase" || !backupPool) {
-    throw new Error("Add SUPABASE_DATABASE_URL in server secrets first to enable Supabase primary.");
-  }
-  const destClient = await primaryPool.connect();
-  const counts = {};
-  try {
-    await ensureCaTableOnConnection(backupPool).catch(() => false);
-    await ensureCaTableOnConnection(destClient).catch(() => false);
-    const [srcColsMap, dstColsMap] = await Promise.all([
-      getPublicColumnMap(backupPool),
-      getPublicColumnMap(destClient)
-    ]);
-    await destClient.query("BEGIN");
-    for (const spec of SYNC_TABLES) {
-      const srcCols = srcColsMap.get(spec.name);
-      const dstCols = dstColsMap.get(spec.name);
-      if (!srcCols || !dstCols) {
-        continue;
-      }
-      const commonCols = spec.columns.filter((c) => srcCols.has(c) && dstCols.has(c));
-      if (!commonCols.includes(spec.pk)) {
-        continue;
-      }
-      const res = await copyTableRows(backupPool, destClient, spec, commonCols, "seed");
-      counts[spec.name] = res.count;
-      await syncSequence(destClient, spec);
-    }
-    await destClient.query("COMMIT");
-    return { ok: true, counts };
-  } catch (err) {
-    await destClient.query("ROLLBACK").catch(() => {
+// src/lib/validation.ts
+import { z } from "zod";
+var safeOptStr = (max) => z.string().max(max).optional();
+var safeOptBool = () => z.boolean().optional();
+var safeOptNum = () => z.number().finite().optional();
+var safeOptInt = (min, max) => z.number().int().min(min).max(max).optional();
+function parseBody(schema, rawBody, res) {
+  const input = rawBody === void 0 || rawBody === null ? {} : rawBody;
+  const result = schema.safeParse(input);
+  if (!result.success) {
+    const first = result.error.issues[0];
+    const path2 = first?.path?.length ? first.path.join(".") : "request";
+    const detail = first?.code === "unrecognized_keys" ? `Unexpected field(s): ${(first.keys || []).slice(0, 5).join(", ")}` : first?.message || "Invalid input.";
+    res.status(400).json({
+      error: path2 && first?.code !== "unrecognized_keys" ? `Invalid ${path2}: ${detail}` : detail,
+      code: "VALIDATION_ERROR"
     });
-    throw new Error(sanitizeDbError(err));
-  } finally {
-    destClient.release();
+    return null;
   }
+  return result.data;
 }
-function scheduleBackupSync(delayMs = 15e3) {
-  const info = getDbModeInfo();
-  if (info.primary !== "supabase" || !info.backupConfigured) return;
-  if (debounceTimer2) clearTimeout(debounceTimer2);
-  debounceTimer2 = setTimeout(() => {
-    debounceTimer2 = null;
-    void runOneWayBackupSync();
-  }, delayMs);
-}
-function startBackupSyncScheduler() {
-  const info = getDbModeInfo();
-  if (info.primary !== "supabase" || !info.backupConfigured) return;
-  if (intervalTimer) return;
-  scheduleBackupSync(2e4);
-  intervalTimer = setInterval(() => {
-    void runOneWayBackupSync();
-  }, AUTO_SYNC_INTERVAL_MS);
-  intervalTimer.unref?.();
-}
+var requestAccessSchema = z.object({
+  note: z.string().max(1e3).optional()
+}).strict();
+var approveRequestSchema = z.object({
+  allowedPages: z.array(z.string().min(1).max(80)).max(64).optional()
+}).strict();
+var saveSectionSchema = z.object({
+  data: z.record(z.string(), z.unknown())
+}).strict();
+var createPageSchema = z.object({
+  label: z.string().trim().min(1, "Page label is required.").max(120),
+  slug: safeOptStr(120),
+  title: safeOptStr(200),
+  subtitle: safeOptStr(400),
+  showInNav: safeOptBool(),
+  showInFooter: safeOptBool()
+}).strict();
+var updatePageSchema = z.object({
+  label: safeOptStr(120),
+  title: safeOptStr(200),
+  subtitle: safeOptStr(400),
+  showInNav: safeOptBool(),
+  showInFooter: safeOptBool()
+}).strict();
+var upsertUserSchema = z.object({
+  email: z.string().trim().min(3, "Valid email is required.").max(160).email("Valid email is required."),
+  allowedPages: z.array(z.string().min(1).max(80)).max(64).optional(),
+  active: safeOptBool()
+}).strict();
+var createGateCodesSchema = z.object({
+  label: safeOptStr(120),
+  expiresInHours: z.union([z.number().finite().positive().max(720), z.string().max(20), z.null()]).optional()
+}).strict();
+var createParticipantSchema = z.object({
+  participantName: z.string().trim().min(1, "Participant name is required.").max(120),
+  institutionName: z.string().trim().min(1, "Institution name is required.").max(160),
+  email: safeOptStr(160),
+  phone: safeOptStr(40),
+  segments: z.union([z.array(z.string().max(100)).max(30), z.string().max(1e3)]).optional()
+}).strict();
+var uploadsConfigSchema = z.object({
+  type: z.enum(["ca", "lensation"]),
+  regId: z.union([z.number().int().positive(), z.string().regex(/^\d+$/).max(16), z.null()]).optional(),
+  name: safeOptStr(160),
+  institution: safeOptStr(200),
+  originalFileName: safeOptStr(260),
+  mimeType: safeOptStr(120),
+  fileSize: z.number().finite().nonnegative().max(2e9).optional()
+}).strict();
+var customAnswersSchema = z.record(z.string().min(1).max(64), z.string().max(5e4)).refine((obj) => Object.keys(obj).length <= 40, "Too many custom answers.");
+var caRegisterSchema = z.object({
+  fullName: z.string().trim().min(2, "Name is required.").max(120),
+  institutionName: z.string().trim().min(2, "Institution is required.").max(160),
+  branch: safeOptStr(120),
+  educationalLevel: safeOptStr(80),
+  className: safeOptStr(80),
+  rollNo: safeOptStr(40),
+  phone: safeOptStr(40),
+  whatsappNumber: safeOptStr(40),
+  facebookUrl: safeOptStr(1e3),
+  instagramUrl: safeOptStr(1e3),
+  socialFollowers: safeOptStr(160),
+  previousExperience: safeOptStr(2500),
+  caAchievement: safeOptStr(2500),
+  estimatedParticipants: safeOptStr(80),
+  institutionalClubs: safeOptStr(1500),
+  extraCurricularActivities: safeOptStr(2500),
+  obacMemberRef: safeOptStr(120),
+  acknowledged: z.literal(true, {
+    message: "You must confirm the Acknowledgement checkbox before submitting."
+  }),
+  customAnswers: customAnswersSchema.optional(),
+  photoBase64: z.string().max(4e6).optional(),
+  photoMime: safeOptStr(120),
+  photoFileId: safeOptStr(160),
+  photoUrl: safeOptStr(1e3),
+  photoDirectUrl: safeOptStr(1e3),
+  photoFileName: safeOptStr(260),
+  photoFileSize: z.number().finite().nonnegative().max(2e9).optional()
+}).strict();
+var caUpdateMeSchema = z.object({
+  fullName: safeOptStr(120),
+  branch: safeOptStr(120),
+  educationalLevel: safeOptStr(80),
+  className: safeOptStr(80),
+  rollNo: safeOptStr(40),
+  phone: safeOptStr(40),
+  whatsappNumber: safeOptStr(40),
+  facebookUrl: safeOptStr(1e3),
+  instagramUrl: safeOptStr(1e3),
+  socialFollowers: safeOptStr(160),
+  previousExperience: safeOptStr(2500),
+  caAchievement: safeOptStr(2500),
+  estimatedParticipants: safeOptStr(80),
+  institutionalClubs: safeOptStr(1500),
+  extraCurricularActivities: safeOptStr(2500),
+  customAnswers: customAnswersSchema.optional(),
+  photoBase64: z.string().max(4e6).optional(),
+  photoMime: safeOptStr(120),
+  photoFileId: safeOptStr(160),
+  photoUrl: safeOptStr(1e3),
+  photoDirectUrl: safeOptStr(1e3),
+  photoFileName: safeOptStr(260),
+  photoFileSize: z.number().finite().nonnegative().max(2e9).optional()
+}).strict();
+var caFieldConfigSchema = z.object({
+  label: safeOptStr(240),
+  placeholder: safeOptStr(300),
+  required: safeOptBool(),
+  enabled: safeOptBool()
+}).strict();
+var caCustomQuestionSchema = z.object({
+  id: safeOptStr(64),
+  label: z.string().max(300),
+  placeholder: safeOptStr(240),
+  required: safeOptBool(),
+  enabled: safeOptBool(),
+  longText: safeOptBool()
+}).strict();
+var caSettingsSchema = z.object({
+  emailSubject: safeOptStr(200),
+  emailBodyTemplate: safeOptStr(4e3),
+  fbGroupUrl: safeOptStr(400),
+  formTitle: safeOptStr(120),
+  formSubtitle: safeOptStr(500),
+  submitButtonText: safeOptStr(80),
+  photoWarningText: safeOptStr(600),
+  photoConfirmText: safeOptStr(300),
+  acknowledgementText: safeOptStr(600),
+  formFieldsConfig: z.record(z.string().max(64), caFieldConfigSchema).optional(),
+  customQuestions: z.array(caCustomQuestionSchema).max(30).optional()
+}).strict();
+var referralSettingsSchema = z.object({
+  soloPoints: safeOptInt(0, 1e4),
+  paidEventPoints: safeOptInt(0, 1e4),
+  freeEventPoints: safeOptInt(0, 1e4),
+  pointMode: z.enum(["max", "stack", "category_only"]).optional(),
+  caRefPlaceholder: safeOptStr(200),
+  caRefComment: safeOptStr(400),
+  clubMemberPlaceholder: safeOptStr(200),
+  clubMemberComment: safeOptStr(400)
+}).strict();
+var adminCaPatchSchema = z.object({
+  fullName: safeOptStr(120),
+  institutionName: safeOptStr(160),
+  branch: safeOptStr(120),
+  educationalLevel: safeOptStr(80),
+  className: safeOptStr(80),
+  rollNo: safeOptStr(40),
+  phone: safeOptStr(40),
+  whatsappNumber: safeOptStr(40),
+  facebookUrl: safeOptStr(1e3),
+  instagramUrl: safeOptStr(1e3),
+  socialFollowers: safeOptStr(160),
+  previousExperience: safeOptStr(2500),
+  caAchievement: safeOptStr(2500),
+  estimatedParticipants: safeOptStr(80),
+  institutionalClubs: safeOptStr(1500),
+  extraCurricularActivities: safeOptStr(2500),
+  obacMemberRef: safeOptStr(120)
+}).strict();
+var rejectReasonSchema = z.object({
+  reason: safeOptStr(600)
+}).strict();
+var naf9RegisterSchema = z.object({
+  name: z.string().trim().min(1, "Participant name is required.").max(120),
+  institution: z.string().trim().min(1, "Institution is required.").max(160),
+  classBatch: safeOptStr(40),
+  phone: safeOptStr(40),
+  segmentId: z.string().trim().min(1, "Segment is required.").max(60),
+  segmentTitle: safeOptStr(100),
+  segmentCategory: safeOptStr(40),
+  amount: z.number().finite().nonnegative().max(1e5).optional(),
+  fee: z.number().finite().nonnegative().max(1e5).optional(),
+  method: safeOptStr(80),
+  senderNumber: safeOptStr(40),
+  trxId: safeOptStr(80),
+  team: safeOptStr(240),
+  caReferralCode: safeOptStr(60),
+  clubMemberRef: safeOptStr(120),
+  subCategory: safeOptStr(80),
+  gender: safeOptStr(40)
+}).strict();
+var verifyCaCodeSchema = z.object({
+  code: z.string().trim().min(1, "CA code is required.").max(60)
+}).strict();
+var naf9ResubmitSchema = z.object({
+  method: safeOptStr(80),
+  senderNumber: safeOptStr(40),
+  trxId: safeOptStr(80)
+}).strict();
+var naf9DriveSubmissionSchema = z.object({
+  driveUrl: safeOptStr(1e3),
+  fileUrl: safeOptStr(1e3),
+  fileId: safeOptStr(160),
+  directViewUrl: safeOptStr(1e3),
+  fileName: safeOptStr(260),
+  mimeType: safeOptStr(120),
+  fileSize: z.number().finite().nonnegative().max(2e9).optional()
+}).strict();
+var adminPaymentPatchSchema = z.object({
+  participantName: safeOptStr(120),
+  institutionName: safeOptStr(160),
+  classBatch: safeOptStr(40),
+  amount: safeOptNum(),
+  paymentMethod: safeOptStr(80),
+  senderNumber: safeOptStr(40),
+  trxId: safeOptStr(80)
+}).strict();
+var createPaymentMethodSchema = z.object({
+  name: z.string().trim().min(1, "Payment method name is required.").max(80),
+  accountNumber: safeOptStr(80),
+  accountType: safeOptStr(60),
+  instructions: safeOptStr(1e3),
+  requireTrxId: safeOptBool(),
+  trxMinLen: safeOptInt(0, 64),
+  trxMaxLen: safeOptInt(0, 64),
+  trxRegex: safeOptStr(200),
+  trxPlaceholder: safeOptStr(80),
+  enabled: safeOptBool(),
+  sortOrder: safeOptInt(-1e3, 1e4)
+}).strict();
+var updatePaymentMethodSchema = createPaymentMethodSchema.partial().strict();
+var gateUnlockSchema = z.object({
+  code1: z.string().min(1, "Access code 1 is required.").max(120),
+  code2: z.string().min(1, "Access code 2 is required.").max(120),
+  volunteer_name: safeOptStr(120)
+}).strict();
+var gateSessionSchema = z.object({
+  session_id: z.string().max(160).optional()
+}).strict();
+var gateCheckInSchema = z.object({
+  qr_payload: safeOptStr(2048),
+  token: safeOptStr(2048),
+  ticket_id: safeOptStr(120),
+  scanned_by: safeOptStr(120),
+  scanned_at: safeOptStr(80),
+  session_id: safeOptStr(160)
+}).strict();
+var gateLookupSchema = z.object({
+  ticket_id: safeOptStr(120),
+  ticketId: safeOptStr(120),
+  session_id: safeOptStr(160)
+}).strict();
+var gateSearchSchema = z.object({
+  query: z.string().max(120).optional(),
+  session_id: safeOptStr(160)
+}).strict();
+var createScannerOperatorSchema = z.object({
+  operatorName: z.string().trim().min(1, "Operator name is required.").max(120),
+  gateLocation: z.string().trim().min(1, "Gate location is required.").max(120),
+  customScannerId: safeOptStr(64),
+  customPin: safeOptStr(32)
+}).strict();
+var scannerOperatorStatusSchema = z.object({
+  status: z.enum(["active", "inactive", "revoked"]),
+  reason: safeOptStr(400)
+}).strict();
+var scannerLoginSchema = z.object({
+  scanner_id: z.string().min(1, "Scanner ID is required.").max(64),
+  pin: z.string().min(1, "PIN is required.").max(32)
+}).strict();
+var scannerVerifySchema = z.object({
+  qr_payload: safeOptStr(2048),
+  token: safeOptStr(2048),
+  entry_scope: z.enum(["daily_entry", "single_festival_entry"]).optional()
+}).strict();
+var scannerConfirmSchema = z.object({
+  verification_token: z.string().min(1, "Verification token is required.").max(256)
+}).strict();
 
 // server.ts
 var __filename = fileURLToPath(import.meta.url);
 var __dirname = path.dirname(__filename);
-var isProd = process.env["NODE_ENV"] === "production";
+var isProd2 = process.env["NODE_ENV"] === "production";
 var PORT = Number(process.env["PORT"] || 3e3);
 var VALID_SECTIONS = new Set(ALLOWED_SECTION_KEYS);
 var apiRateLimiter = createRateLimiter({
@@ -6696,10 +6877,25 @@ var naf9WriteRateLimiter = createRateLimiter({
   keyPrefix: "naf9_write",
   message: "Too many registration or submission requests. Please try again shortly."
 });
-var PUBLIC_CACHE_TTL_MS = 15e3;
-var PUBLIC_CACHE_HEADER = "public, max-age=15, s-maxage=30, stale-while-revalidate=60";
+var caVerifyRateLimiter = createRateLimiter({
+  windowMs: 60 * 1e3,
+  max: 40,
+  keyPrefix: "ca_verify",
+  message: "Too many CA code checks. Please wait a moment and try again."
+});
+var registerInFlight = /* @__PURE__ */ new Set();
+var PUBLIC_CACHE_TTL_MS = 3e4;
+var CA_VERIFY_CACHE_TTL_MS = 15e3;
+var PUBLIC_CACHE_HEADER = "public, max-age=30, s-maxage=60, stale-while-revalidate=120";
 var shortPublicCache = /* @__PURE__ */ new Map();
 var shortInFlight = /* @__PURE__ */ new Map();
+function csvCell(value) {
+  let str = String(value ?? "");
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = "'" + str;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
 async function withShortCache(key, ttlMs, loader) {
   const now = Date.now();
   const hit = shortPublicCache.get(key);
@@ -6709,6 +6905,12 @@ async function withShortCache(key, ttlMs, loader) {
   const pending = shortInFlight.get(key);
   if (pending) return pending;
   const work = loader().then((val) => {
+    if (shortPublicCache.size > 2e3) {
+      const cutoff = Date.now();
+      for (const [k, v] of shortPublicCache) {
+        if (v.expiresAt <= cutoff) shortPublicCache.delete(k);
+      }
+    }
     shortPublicCache.set(key, { expiresAt: Date.now() + ttlMs, value: val });
     return val;
   }).finally(() => {
@@ -6720,31 +6922,50 @@ async function withShortCache(key, ttlMs, loader) {
 function invalidateShortCache(key) {
   shortPublicCache.delete(key);
 }
-var CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  isProd ? "script-src 'self' 'unsafe-inline' https://apis.google.com https://accounts.google.com" : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://accounts.google.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' data: blob: https:",
-  isProd ? "connect-src 'self' https://script.google.com https://script.googleusercontent.com https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com" : "connect-src 'self' ws: wss: https://script.google.com https://script.googleusercontent.com https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com",
-  "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
-  "object-src 'none'",
-  "base-uri 'self'"
-].join("; ");
+function invalidateShortCacheByPrefix(prefix) {
+  for (const key of shortPublicCache.keys()) {
+    if (key.startsWith(prefix)) shortPublicCache.delete(key);
+  }
+}
+function buildContentSecurityPolicy(nonce) {
+  const scriptSrc = nonce ? isProd2 ? `script-src 'self' 'nonce-${nonce}' https://apis.google.com https://accounts.google.com` : `script-src 'self' 'nonce-${nonce}' 'unsafe-eval' https://apis.google.com https://accounts.google.com` : isProd2 ? "script-src 'self' https://apis.google.com https://accounts.google.com" : "script-src 'self' 'unsafe-eval' https://apis.google.com https://accounts.google.com";
+  return [
+    "default-src 'self'",
+    scriptSrc,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob: https:",
+    isProd2 ? "connect-src 'self' https://script.google.com https://script.googleusercontent.com https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com" : "connect-src 'self' ws: wss: https://script.google.com https://script.googleusercontent.com https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com",
+    "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
+    "object-src 'none'",
+    "base-uri 'self'"
+  ].join("; ");
+}
+function injectScriptNonce(html, nonce) {
+  return html.replace(/<script\b(?![^>]*\bnonce=)/gi, `<script nonce="${nonce}"`);
+}
+function safeServerErrorMessage(err, fallback) {
+  if (!isProd2 && err instanceof Error && err.message) {
+    return err.message;
+  }
+  return fallback;
+}
 async function createApp(options = {}) {
-  const enableVite = options.enableVite ?? !isProd;
+  const enableVite = options.enableVite ?? !isProd2;
   const enableScheduler = options.enableScheduler ?? false;
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.use((req, res, next) => {
+    const nonce = crypto9.randomBytes(16).toString("base64");
+    res.locals["cspNonce"] = nonce;
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
     res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
-    res.setHeader("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+    res.setHeader("Content-Security-Policy", buildContentSecurityPolicy(nonce));
     const forwardedProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
     if (req.secure || forwardedProto === "https") {
       res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
@@ -6792,6 +7013,7 @@ async function createApp(options = {}) {
         active: u.active,
         signInProvider: req.signInProvider || "",
         isGoogleSignIn: req.signInProvider === "google.com" && req.user?.email_verified === true,
+        canAccessCa: req.signInProvider === "google.com" && req.user?.email_verified === true || req.signInProvider === "password" && Boolean(req.user?.email && req.user.email.includes("@")),
         allowedPages: u.active ? u.role === "super_admin" ? validPages : u.allowedPages : [],
         accessRequest
       },
@@ -6800,7 +7022,9 @@ async function createApp(options = {}) {
   });
   app.post("/api/auth/request-access", requireAuth, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    const note = typeof req.body?.note === "string" ? req.body.note : "";
+    const body = parseBody(requestAccessSchema, req.body, res);
+    if (!body) return;
+    const note = body.note || "";
     try {
       const saved = await submitAccessRequest(
         req.dbUser.uid,
@@ -6832,14 +7056,15 @@ async function createApp(options = {}) {
       res.status(400).json({ error: "Invalid request ID." });
       return;
     }
+    const body = parseBody(approveRequestSchema, req.body, res);
+    if (!body) return;
     try {
       await approveAccessRequest(
         requestId,
-        req.body?.allowedPages,
+        body.allowedPages,
         req.dbUser.email,
         req.dbUser.uid
       );
-      scheduleBackupSync();
       res.json({ ok: true });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to approve request.";
@@ -6855,7 +7080,6 @@ async function createApp(options = {}) {
     }
     try {
       await denyAccessRequest(requestId, req.dbUser.email, req.dbUser.uid);
-      scheduleBackupSync();
       res.json({ ok: true });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to deny request.";
@@ -6896,11 +7120,9 @@ async function createApp(options = {}) {
       });
       return;
     }
-    const payload = req.body?.data;
-    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-      res.status(400).json({ error: "Invalid section payload." });
-      return;
-    }
+    const body = parseBody(saveSectionSchema, req.body, res);
+    if (!body) return;
+    const payload = body.data;
     try {
       const saved = await saveSiteSection(
         key,
@@ -6909,7 +7131,6 @@ async function createApp(options = {}) {
         req.dbUser.uid
       );
       invalidateShortCache("sections");
-      scheduleBackupSync();
       res.json({ ok: true, key: saved.key, updatedAt: saved.updatedAt });
     } catch (error) {
       console.error(`PUT /api/sections/${key} error:`, error);
@@ -6928,21 +7149,22 @@ async function createApp(options = {}) {
   });
   app.post("/api/admin/pages", requireAuth, requireSuperAdmin, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const body = parseBody(createPageSchema, req.body, res);
+    if (!body) return;
     try {
       const result = await createCustomPageAdmin(
         {
-          label: typeof req.body?.label === "string" ? req.body.label : "",
-          slug: typeof req.body?.slug === "string" ? req.body.slug : void 0,
-          title: typeof req.body?.title === "string" ? req.body.title : void 0,
-          subtitle: typeof req.body?.subtitle === "string" ? req.body.subtitle : void 0,
-          showInNav: req.body?.showInNav !== false,
-          showInFooter: req.body?.showInFooter !== false
+          label: body.label,
+          slug: body.slug,
+          title: body.title,
+          subtitle: body.subtitle,
+          showInNav: body.showInNav !== false,
+          showInFooter: body.showInFooter !== false
         },
         req.dbUser.email,
         req.dbUser.uid
       );
       invalidateShortCache("sections");
-      scheduleBackupSync();
       res.status(201).json({ ok: true, ...result });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to create custom page.";
@@ -6951,21 +7173,22 @@ async function createApp(options = {}) {
   });
   app.put("/api/admin/pages/:key", requireAuth, requireSuperAdmin, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const body = parseBody(updatePageSchema, req.body, res);
+    if (!body) return;
     try {
       const result = await updateCustomPageMetaAdmin(
         String(req.params["key"] || ""),
         {
-          label: typeof req.body?.label === "string" ? req.body.label : void 0,
-          title: typeof req.body?.title === "string" ? req.body.title : void 0,
-          subtitle: typeof req.body?.subtitle === "string" ? req.body.subtitle : void 0,
-          showInNav: typeof req.body?.showInNav === "boolean" ? req.body.showInNav : void 0,
-          showInFooter: typeof req.body?.showInFooter === "boolean" ? req.body.showInFooter : void 0
+          label: body.label,
+          title: body.title,
+          subtitle: body.subtitle,
+          showInNav: body.showInNav,
+          showInFooter: body.showInFooter
         },
         req.dbUser.email,
         req.dbUser.uid
       );
       invalidateShortCache("sections");
-      scheduleBackupSync();
       res.json({ ok: true, ...result });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to update custom page.";
@@ -6981,7 +7204,6 @@ async function createApp(options = {}) {
         req.dbUser.uid
       );
       invalidateShortCache("sections");
-      scheduleBackupSync();
       res.json({ ok: true, pages });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to delete custom page.";
@@ -7010,9 +7232,11 @@ async function createApp(options = {}) {
     }
   });
   app.post("/api/admin/users", requireAuth, requireSuperAdmin, async (req, res) => {
-    const email = typeof req.body?.email === "string" ? req.body.email : "";
-    const allowedPages = req.body?.allowedPages;
-    const active = req.body?.active !== false;
+    const body = parseBody(upsertUserSchema, req.body, res);
+    if (!body) return;
+    const email = body.email;
+    const allowedPages = body.allowedPages;
+    const active = body.active !== false;
     try {
       const saved = await upsertSubAdmin(
         email,
@@ -7021,7 +7245,6 @@ async function createApp(options = {}) {
         req.dbUser.email,
         req.dbUser.uid
       );
-      scheduleBackupSync();
       res.json({
         ok: true,
         user: {
@@ -7047,7 +7270,6 @@ async function createApp(options = {}) {
     }
     try {
       await revokeSubAdmin(targetId, req.dbUser.email, req.dbUser.uid);
-      scheduleBackupSync();
       res.json({ ok: true });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to revoke access.";
@@ -7063,29 +7285,6 @@ async function createApp(options = {}) {
       res.status(500).json({ error: "Failed to load audit logs." });
     }
   });
-  app.get("/api/admin/backup/status", requireAuth, requireSuperAdmin, (_req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    res.json(getBackupStatus());
-  });
-  app.post("/api/admin/backup/sync", requireAuth, requireSuperAdmin, async (_req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const status = await runOneWayBackupSync();
-    if (status.state === "error") {
-      res.status(500).json({ error: status.lastError || "Backup sync failed.", status });
-      return;
-    }
-    res.json({ ok: true, status });
-  });
-  app.post("/api/admin/backup/import-from-cloudsql", requireAuth, requireSuperAdmin, async (_req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    try {
-      const result = await importExistingCloudSqlToSupabase();
-      res.json(result);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : "Failed to import existing Cloud SQL data.";
-      res.status(400).json({ error: msg });
-    }
-  });
   app.get("/api/admin/gate", requireAuth, requireSuperAdmin, async (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     try {
@@ -7098,8 +7297,10 @@ async function createApp(options = {}) {
   });
   app.post("/api/admin/gate/codes", requireAuth, requireSuperAdmin, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    const label = typeof req.body?.label === "string" ? req.body.label : "Gate Desk";
-    const rawHours = req.body?.expiresInHours;
+    const body = parseBody(createGateCodesSchema, req.body, res);
+    if (!body) return;
+    const label = body.label || "Gate Desk";
+    const rawHours = body.expiresInHours;
     const expiresInHours = rawHours === null || rawHours === void 0 || rawHours === "" ? null : Number(rawHours);
     if (expiresInHours !== null && (!Number.isFinite(expiresInHours) || expiresInHours <= 0 || expiresInHours > 720)) {
       res.status(400).json({ error: "Expiry hours must be between 1 and 720 (or left blank)." });
@@ -7112,7 +7313,6 @@ async function createApp(options = {}) {
         req.dbUser.email,
         req.dbUser.uid
       );
-      scheduleBackupSync();
       res.status(201).json({ ok: true, pair: created });
     } catch (error) {
       console.error("POST /api/admin/gate/codes error:", error);
@@ -7128,17 +7328,21 @@ async function createApp(options = {}) {
     }
     try {
       await revokeGateCodePair(pairId, req.dbUser.email, req.dbUser.uid);
-      scheduleBackupSync();
       res.json({ ok: true });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to revoke access code pair.";
       res.status(400).json({ error: msg });
     }
   });
-  app.get("/api/admin/participants", requireAuth, requireSuperAdmin, async (_req, res) => {
+  app.get("/api/admin/participants", requireAuth, requireSuperAdmin, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     try {
-      const data = await listParticipantsForAdmin();
+      const data = await listParticipantsForAdmin({
+        page: Number(req.query["page"]) || 1,
+        pageSize: Number(req.query["pageSize"]) || 50,
+        search: typeof req.query["search"] === "string" ? req.query["search"].slice(0, 120) : "",
+        status: typeof req.query["status"] === "string" ? req.query["status"].slice(0, 32) : ""
+      });
       res.json(data);
     } catch (error) {
       console.error("GET /api/admin/participants error:", error);
@@ -7147,15 +7351,17 @@ async function createApp(options = {}) {
   });
   app.post("/api/admin/participants", requireAuth, requireSuperAdmin, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    const participantName = typeof req.body?.participantName === "string" ? req.body.participantName : "";
-    const institutionName = typeof req.body?.institutionName === "string" ? req.body.institutionName : "";
-    const segments = Array.isArray(req.body?.segments) ? req.body.segments : typeof req.body?.segments === "string" ? req.body.segments.split(",").map((s) => s.trim()).filter(Boolean) : [];
+    const body = parseBody(createParticipantSchema, req.body, res);
+    if (!body) return;
+    const participantName = body.participantName;
+    const institutionName = body.institutionName;
+    const segments = Array.isArray(body.segments) ? body.segments : typeof body.segments === "string" ? body.segments.split(",").map((s) => s.trim()).filter(Boolean) : [];
     try {
       const pass = await createParticipantPass({
         participantName,
         institutionName,
-        email: typeof req.body?.email === "string" ? req.body.email : "",
-        phone: typeof req.body?.phone === "string" ? req.body.phone : "",
+        email: body.email || "",
+        phone: body.phone || "",
         segments
       });
       const qrPayload = signOpaqueQrJti(pass.qrJti);
@@ -7164,7 +7370,6 @@ async function createApp(options = {}) {
         margin: 2,
         errorCorrectionLevel: "M"
       });
-      scheduleBackupSync();
       res.status(201).json({ ok: true, pass, qr_payload: qrPayload, qr_data_url: qrDataUrl });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to create participant pass.";
@@ -7209,7 +7414,6 @@ async function createApp(options = {}) {
     }
     try {
       const pass = await revokeParticipantQrAdmin(ticketId, req.dbUser.email, req.dbUser.uid);
-      scheduleBackupSync();
       res.json({ ok: true, pass });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to revoke QR pass.";
@@ -7253,7 +7457,7 @@ async function createApp(options = {}) {
     }
     return ca;
   };
-  app.get("/api/ca/me", requireAuth, requireGoogleSignIn, async (req, res) => {
+  app.get("/api/ca/me", requireAuth, requireCaAccount, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     try {
       const ca = await getMyCaRegistration(req.dbUser.uid, req.dbUser.email);
@@ -7263,7 +7467,7 @@ async function createApp(options = {}) {
       res.status(500).json({ error: "Failed to load Campus Ambassador status." });
     }
   });
-  app.get("/api/ca/me/photo", requireAuth, requireGoogleSignIn, async (req, res) => {
+  app.get("/api/ca/me/photo", requireAuth, requireCaAccount, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
@@ -7282,27 +7486,26 @@ async function createApp(options = {}) {
   });
   app.post("/api/uploads/config", requireAuth, uploadConfigRateLimiter, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    const uploadType = req.body?.type === "ca" ? "ca" : req.body?.type === "lensation" ? "lensation" : "";
-    if (!uploadType) {
-      res.status(400).json({ error: 'Invalid upload type. Must be "ca" or "lensation".' });
-      return;
-    }
-    const originalFileName = typeof req.body?.originalFileName === "string" ? req.body.originalFileName : "";
-    let mimeType = sanitizeMimeType(req.body?.mimeType, "application/octet-stream");
+    const body = parseBody(uploadsConfigSchema, req.body, res);
+    if (!body) return;
+    const uploadType = body.type;
+    const originalFileName = body.originalFileName || "";
+    let mimeType = sanitizeMimeType(body.mimeType, "application/octet-stream");
     let standardizedFileName = "";
     try {
-      mimeType = assertSafeUploadMimeType(uploadType, mimeType);
+      mimeType = assertSafeUploadMimeType(uploadType, mimeType, originalFileName);
       if (uploadType === "ca") {
         const isGoogle = req.signInProvider === "google.com" && req.user?.email_verified === true;
-        if (!isGoogle) {
+        const isEmailPassword = req.signInProvider === "password" && Boolean(req.user?.email && req.user.email.includes("@"));
+        if (!isGoogle && !isEmailPassword) {
           res.status(403).json({
-            error: "Campus Ambassador uploads require a verified Google sign-in.",
-            code: "GOOGLE_SIGN_IN_REQUIRED"
+            error: "Campus Ambassador uploads require signing in with Email & Password or Google.",
+            code: "CA_SIGNIN_REQUIRED"
           });
           return;
         }
-        const name = typeof req.body?.name === "string" ? req.body.name : req.dbUser.displayName || "Applicant";
-        const institution = typeof req.body?.institution === "string" ? req.body.institution : "Institution";
+        const name = body.name || req.dbUser.displayName || "Applicant";
+        const institution = body.institution || "Institution";
         standardizedFileName = buildStandardizedFileName({
           name,
           institution,
@@ -7311,7 +7514,7 @@ async function createApp(options = {}) {
           mimeType
         });
       } else {
-        const regDbId = Number(req.body?.regId);
+        const regDbId = Number(body.regId);
         if (!Number.isInteger(regDbId) || regDbId <= 0) {
           res.status(400).json({ error: "Valid registration ID is required for Lensation uploads." });
           return;
@@ -7326,6 +7529,10 @@ async function createApp(options = {}) {
         });
       }
     } catch (error) {
+      if (error instanceof SegmentUnavailableError) {
+        res.status(403).json({ error: error.message, code: error.code });
+        return;
+      }
       const msg = error instanceof Error ? error.message : "Upload authorization failed.";
       res.status(400).json({ error: msg });
       return;
@@ -7363,67 +7570,44 @@ async function createApp(options = {}) {
   app.post(
     "/api/ca/register",
     requireAuth,
-    requireGoogleSignIn,
+    requireCaAccount,
     caRegisterRateLimiter,
     express.json({ limit: "4mb" }),
     async (req, res) => {
       res.setHeader("Cache-Control", "no-store");
-      const fullName = typeof req.body?.fullName === "string" ? req.body.fullName : "";
-      const institutionName = typeof req.body?.institutionName === "string" ? req.body.institutionName : "";
-      const branch = typeof req.body?.branch === "string" ? req.body.branch : "";
-      const educationalLevel = typeof req.body?.educationalLevel === "string" ? req.body.educationalLevel : typeof req.body?.className === "string" ? req.body.className : "";
-      const className = typeof req.body?.className === "string" ? req.body.className : educationalLevel;
-      const rollNo = typeof req.body?.rollNo === "string" ? req.body.rollNo : "";
-      const phone = typeof req.body?.phone === "string" ? req.body.phone : "";
-      const whatsappNumber = typeof req.body?.whatsappNumber === "string" ? req.body.whatsappNumber : "";
-      const facebookUrl = typeof req.body?.facebookUrl === "string" ? req.body.facebookUrl : "";
-      const instagramUrl = typeof req.body?.instagramUrl === "string" ? req.body.instagramUrl : "";
-      const socialFollowers = typeof req.body?.socialFollowers === "string" ? req.body.socialFollowers : "";
-      const previousExperience = typeof req.body?.previousExperience === "string" ? req.body.previousExperience : "";
-      const caAchievement = typeof req.body?.caAchievement === "string" ? req.body.caAchievement : "";
-      const estimatedParticipants = typeof req.body?.estimatedParticipants === "string" ? req.body.estimatedParticipants : "";
-      const institutionalClubs = typeof req.body?.institutionalClubs === "string" ? req.body.institutionalClubs : "";
-      const extraCurricularActivities = typeof req.body?.extraCurricularActivities === "string" ? req.body.extraCurricularActivities : "";
-      const obacMemberRef = typeof req.body?.obacMemberRef === "string" ? req.body.obacMemberRef : "";
-      const acknowledged = req.body?.acknowledged === true;
-      const customAnswers = req.body?.customAnswers && typeof req.body.customAnswers === "object" && !Array.isArray(req.body.customAnswers) ? req.body.customAnswers : void 0;
-      const photoBase64 = typeof req.body?.photoBase64 === "string" ? req.body.photoBase64 : void 0;
-      const photoMime = typeof req.body?.photoMime === "string" ? req.body.photoMime : "";
-      const photoFileId = typeof req.body?.photoFileId === "string" ? req.body.photoFileId : void 0;
-      const photoUrl = typeof req.body?.photoUrl === "string" ? req.body.photoUrl : void 0;
-      const photoDirectUrl = typeof req.body?.photoDirectUrl === "string" ? req.body.photoDirectUrl : void 0;
-      const photoFileName = typeof req.body?.photoFileName === "string" ? req.body.photoFileName : void 0;
-      const photoFileSize = req.body?.photoFileSize !== void 0 ? Number(req.body.photoFileSize) : void 0;
+      const body = parseBody(caRegisterSchema, req.body, res);
+      if (!body) return;
+      const educationalLevel = body.educationalLevel ?? body.className ?? "";
+      const className = body.className ?? educationalLevel;
       try {
         const ca = await registerCampusAmbassador(req.dbUser.uid, req.dbUser.email, {
-          fullName,
-          institutionName,
-          branch,
+          fullName: body.fullName,
+          institutionName: body.institutionName,
+          branch: body.branch ?? "",
           educationalLevel,
           className,
-          rollNo,
-          phone,
-          whatsappNumber,
-          facebookUrl,
-          instagramUrl,
-          socialFollowers,
-          previousExperience,
-          caAchievement,
-          estimatedParticipants,
-          institutionalClubs,
-          extraCurricularActivities,
-          obacMemberRef,
-          acknowledged,
-          customAnswers,
-          photoBase64,
-          photoMime,
-          photoFileId,
-          photoUrl,
-          photoDirectUrl,
-          photoFileName,
-          photoFileSize
+          rollNo: body.rollNo ?? "",
+          phone: body.phone ?? "",
+          whatsappNumber: body.whatsappNumber ?? "",
+          facebookUrl: body.facebookUrl ?? "",
+          instagramUrl: body.instagramUrl ?? "",
+          socialFollowers: body.socialFollowers ?? "",
+          previousExperience: body.previousExperience ?? "",
+          caAchievement: body.caAchievement ?? "",
+          estimatedParticipants: body.estimatedParticipants ?? "",
+          institutionalClubs: body.institutionalClubs ?? "",
+          extraCurricularActivities: body.extraCurricularActivities ?? "",
+          obacMemberRef: body.obacMemberRef ?? "",
+          acknowledged: body.acknowledged,
+          customAnswers: body.customAnswers,
+          photoBase64: body.photoBase64,
+          photoMime: body.photoMime ?? "",
+          photoFileId: body.photoFileId,
+          photoUrl: body.photoUrl,
+          photoDirectUrl: body.photoDirectUrl,
+          photoFileName: body.photoFileName,
+          photoFileSize: body.photoFileSize
         });
-        scheduleBackupSync();
         scheduleCaSheetsBackupSync();
         res.status(201).json({ ok: true, ca });
       } catch (error) {
@@ -7443,22 +7627,19 @@ async function createApp(options = {}) {
   app.patch(
     "/api/ca/me",
     requireAuth,
-    requireGoogleSignIn,
+    requireCaAccount,
     caRegisterRateLimiter,
     express.json({ limit: "4mb" }),
     async (req, res) => {
       res.setHeader("Cache-Control", "no-store");
-      if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
-        res.status(400).json({ error: "Invalid update payload." });
-        return;
-      }
+      const body = parseBody(caUpdateMeSchema, req.body, res);
+      if (!body) return;
       try {
         const ca = await updateMyCaRegistration(
           req.dbUser.uid,
           req.dbUser.email,
-          req.body
+          body
         );
-        scheduleBackupSync();
         scheduleCaSheetsBackupSync();
         res.json({ ok: true, ca: await enrichCaForSelf(ca) });
       } catch (error) {
@@ -7489,10 +7670,11 @@ async function createApp(options = {}) {
   });
   app.put("/api/admin/ca/settings", requireAuth, requireSuperAdmin, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const body = parseBody(caSettingsSchema, req.body, res);
+    if (!body) return;
     try {
-      const settings = await saveCaSettings(req.body, req.dbUser.email, req.dbUser.uid);
+      const settings = await saveCaSettings(body, req.dbUser.email, req.dbUser.uid);
       invalidateShortCache("ca_settings");
-      scheduleBackupSync();
       res.json({ ok: true, settings });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to save CA settings.";
@@ -7549,8 +7731,8 @@ async function createApp(options = {}) {
       const status = await runOneWayCaSheetsBackupSync();
       if (status.state === "error") {
         res.status(500).json({
-          error: status.lastError || "Google Sheets one-way backup sync failed.",
-          status
+          error: isProd2 ? "Google Sheets one-way backup sync failed." : status.lastError || "Google Sheets one-way backup sync failed.",
+          status: isProd2 ? { ...status, lastError: status.lastError ? "Sync failed (see server logs)." : null } : status
         });
         return;
       }
@@ -7563,15 +7745,17 @@ async function createApp(options = {}) {
       );
       res.json({ ok: true, status });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : "Google Sheets backup sync failed.";
-      res.status(500).json({ error: msg, status: getSheetsBackupStatus() });
+      console.error("POST /api/admin/ca/sync-sheets error:", error);
+      res.status(500).json({
+        error: safeServerErrorMessage(error, "Google Sheets backup sync failed."),
+        status: getSheetsBackupStatus()
+      });
     }
   });
   app.post("/api/admin/ca/recalculate-points", requireAuth, requireSuperAdmin, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     try {
       const result = await recalculateAllReferralPointsAdmin(req.dbUser.email, req.dbUser.uid);
-      scheduleBackupSync();
       scheduleCaSheetsBackupSync();
       res.json({ ok: true, ...result });
     } catch (error) {
@@ -7591,11 +7775,15 @@ async function createApp(options = {}) {
   });
   app.put("/api/admin/referrals/settings", requireAuth, requireSuperAdmin, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const body = parseBody(referralSettingsSchema, req.body, res);
+    if (!body) return;
     try {
-      const payload = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
-      const settings = await saveReferralSettingsAdmin(payload, req.dbUser.email, req.dbUser.uid);
+      const settings = await saveReferralSettingsAdmin(
+        body,
+        req.dbUser.email,
+        req.dbUser.uid
+      );
       invalidateShortCache("referral_fields");
-      scheduleBackupSync();
       res.json({ ok: true, settings });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to save referral settings.";
@@ -7641,32 +7829,15 @@ async function createApp(options = {}) {
       res.status(400).json({ error: "Invalid CA registration ID." });
       return;
     }
+    const body = parseBody(adminCaPatchSchema, req.body, res);
+    if (!body) return;
     try {
       const ca = await updateCaFieldsAdmin(
         caId,
-        {
-          fullName: typeof req.body?.fullName === "string" ? req.body.fullName : void 0,
-          institutionName: typeof req.body?.institutionName === "string" ? req.body.institutionName : void 0,
-          branch: typeof req.body?.branch === "string" ? req.body.branch : void 0,
-          educationalLevel: typeof req.body?.educationalLevel === "string" ? req.body.educationalLevel : void 0,
-          className: typeof req.body?.className === "string" ? req.body.className : void 0,
-          rollNo: typeof req.body?.rollNo === "string" ? req.body.rollNo : void 0,
-          phone: typeof req.body?.phone === "string" ? req.body.phone : void 0,
-          whatsappNumber: typeof req.body?.whatsappNumber === "string" ? req.body.whatsappNumber : void 0,
-          facebookUrl: typeof req.body?.facebookUrl === "string" ? req.body.facebookUrl : void 0,
-          instagramUrl: typeof req.body?.instagramUrl === "string" ? req.body.instagramUrl : void 0,
-          socialFollowers: typeof req.body?.socialFollowers === "string" ? req.body.socialFollowers : void 0,
-          previousExperience: typeof req.body?.previousExperience === "string" ? req.body.previousExperience : void 0,
-          caAchievement: typeof req.body?.caAchievement === "string" ? req.body.caAchievement : void 0,
-          estimatedParticipants: typeof req.body?.estimatedParticipants === "string" ? req.body.estimatedParticipants : void 0,
-          institutionalClubs: typeof req.body?.institutionalClubs === "string" ? req.body.institutionalClubs : void 0,
-          extraCurricularActivities: typeof req.body?.extraCurricularActivities === "string" ? req.body.extraCurricularActivities : void 0,
-          obacMemberRef: typeof req.body?.obacMemberRef === "string" ? req.body.obacMemberRef : void 0
-        },
+        body,
         req.dbUser.email,
         req.dbUser.uid
       );
-      scheduleBackupSync();
       scheduleCaSheetsBackupSync();
       res.json({ ok: true, ca });
     } catch (error) {
@@ -7683,7 +7854,7 @@ async function createApp(options = {}) {
     }
     try {
       const result = await selectCaRegistrationAdmin(caId, req.dbUser.email, req.dbUser.uid);
-      scheduleBackupSync();
+      invalidateShortCacheByPrefix("ca_verify:");
       scheduleCaSheetsBackupSync();
       res.json({ ok: true, ...result });
     } catch (error) {
@@ -7704,7 +7875,6 @@ async function createApp(options = {}) {
     }
     try {
       const result = await resendCaSelectionEmailAdmin(caId, req.dbUser.email, req.dbUser.uid);
-      scheduleBackupSync();
       scheduleCaSheetsBackupSync();
       res.json({ ok: true, ...result });
     } catch (error) {
@@ -7719,10 +7889,12 @@ async function createApp(options = {}) {
       res.status(400).json({ error: "Invalid CA registration ID." });
       return;
     }
-    const reason = typeof req.body?.reason === "string" ? req.body.reason : "";
+    const body = parseBody(rejectReasonSchema, req.body, res);
+    if (!body) return;
+    const reason = body.reason || "";
     try {
       const ca = await rejectCaRegistrationAdmin(caId, req.dbUser.email, req.dbUser.uid, reason);
-      scheduleBackupSync();
+      invalidateShortCacheByPrefix("ca_verify:");
       scheduleCaSheetsBackupSync();
       res.json({ ok: true, ca });
     } catch (error) {
@@ -7796,35 +7968,85 @@ async function createApp(options = {}) {
       res.status(500).json({ error: "Failed to load referral field hints." });
     }
   });
+  const handleVerifyCaCode = async (rawCode, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const normalized = String(rawCode ?? "").trim().toUpperCase().replace(/\s+/g, "").slice(0, 48);
+    if (!normalized) {
+      res.status(400).json({ valid: false, code: "", message: "Please enter a CA code to verify." });
+      return;
+    }
+    try {
+      const result = await withShortCache(
+        `ca_verify:${normalized}`,
+        CA_VERIFY_CACHE_TTL_MS,
+        () => verifyCaReferralCodePublic(normalized)
+      );
+      if (!result.valid) {
+        res.status(404).json(result);
+        return;
+      }
+      res.json(result);
+    } catch (error) {
+      console.error("verify-ca-code error:", error);
+      res.status(500).json({ valid: false, code: normalized, message: "Could not verify CA code right now." });
+    }
+  };
+  app.get("/api/naf9/verify-ca-code", caVerifyRateLimiter, async (req, res) => {
+    await handleVerifyCaCode(req.query["code"], res);
+  });
+  app.post("/api/naf9/verify-ca-code", caVerifyRateLimiter, async (req, res) => {
+    const body = parseBody(verifyCaCodeSchema, req.body, res);
+    if (!body) return;
+    await handleVerifyCaCode(body.code, res);
+  });
   app.post("/api/naf9/register", requireAuth, naf9WriteRateLimiter, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const body = parseBody(naf9RegisterSchema, req.body, res);
+    if (!body) return;
+    const lockKey = `${req.dbUser.uid}:${body.segmentId.trim().toLowerCase()}:${body.name.trim().toLowerCase()}`;
+    if (registerInFlight.has(lockKey)) {
+      res.status(409).json({
+        error: "Your registration is already being submitted. Please wait a moment.",
+        code: "DUPLICATE_SUBMIT_IN_FLIGHT"
+      });
+      return;
+    }
+    registerInFlight.add(lockKey);
     try {
       const created = await createNaf9Registration(req.dbUser.uid, req.dbUser.email, {
-        participantName: typeof req.body?.name === "string" ? req.body.name : "",
-        institutionName: typeof req.body?.institution === "string" ? req.body.institution : "",
-        classBatch: typeof req.body?.classBatch === "string" ? req.body.classBatch : "",
-        phone: typeof req.body?.phone === "string" ? req.body.phone : "",
-        segmentId: typeof req.body?.segmentId === "string" ? req.body.segmentId : "",
-        segmentTitle: typeof req.body?.segmentTitle === "string" ? req.body.segmentTitle : "",
-        segmentCategory: typeof req.body?.segmentCategory === "string" ? req.body.segmentCategory : "INDOOR",
-        amount: Number(req.body?.amount ?? req.body?.fee ?? 0),
-        paymentMethod: typeof req.body?.method === "string" ? req.body.method : "bKash",
-        senderNumber: typeof req.body?.senderNumber === "string" ? req.body.senderNumber : "",
-        trxId: typeof req.body?.trxId === "string" ? req.body.trxId : "",
-        teamMembers: typeof req.body?.team === "string" ? req.body.team : "",
-        caReferralCode: typeof req.body?.caReferralCode === "string" ? req.body.caReferralCode : "",
-        clubMemberRef: typeof req.body?.clubMemberRef === "string" ? req.body.clubMemberRef : ""
+        participantName: body.name,
+        institutionName: body.institution,
+        classBatch: body.classBatch ?? "",
+        phone: body.phone ?? "",
+        segmentId: body.segmentId,
+        segmentTitle: body.segmentTitle ?? "",
+        segmentCategory: body.segmentCategory ?? "INDOOR",
+        amount: body.amount ?? body.fee ?? 0,
+        paymentMethod: body.method ?? "bKash",
+        senderNumber: body.senderNumber ?? "",
+        trxId: body.trxId ?? "",
+        teamMembers: body.team ?? "",
+        caReferralCode: body.caReferralCode ?? "",
+        clubMemberRef: body.clubMemberRef ?? "",
+        subCategory: body.subCategory ?? "",
+        gender: body.gender ?? ""
       });
-      scheduleBackupSync();
       res.status(201).json({
         ok: true,
         id: created.id,
         regId: created.regId,
+        division: created.division || "",
         status: created.status
       });
     } catch (error) {
+      if (error instanceof SegmentUnavailableError) {
+        res.status(403).json({ error: error.message, code: error.code });
+        return;
+      }
       const msg = error instanceof Error ? error.message : "Failed to save registration.";
       res.status(400).json({ error: msg });
+    } finally {
+      registerInFlight.delete(lockKey);
     }
   });
   app.post("/api/naf9/registrations/:id/resubmit", requireAuth, naf9WriteRateLimiter, async (req, res) => {
@@ -7834,15 +8056,16 @@ async function createApp(options = {}) {
       res.status(400).json({ error: "Invalid registration ID." });
       return;
     }
+    const body = parseBody(naf9ResubmitSchema, req.body, res);
+    if (!body) return;
     try {
       await resubmitNaf9Payment(
         req.dbUser.uid,
         regDbId,
-        typeof req.body?.method === "string" ? req.body.method : "bKash",
-        typeof req.body?.senderNumber === "string" ? req.body.senderNumber : "",
-        typeof req.body?.trxId === "string" ? req.body.trxId : ""
+        body.method ?? "bKash",
+        body.senderNumber ?? "",
+        body.trxId ?? ""
       );
-      scheduleBackupSync();
       res.json({ ok: true });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to resubmit payment.";
@@ -7863,26 +8086,24 @@ async function createApp(options = {}) {
       res.status(400).json({ error: "Invalid registration ID." });
       return;
     }
-    const driveUrl = typeof req.body?.driveUrl === "string" ? req.body.driveUrl : "";
-    const fileUrl = typeof req.body?.fileUrl === "string" ? req.body.fileUrl : void 0;
-    const fileId = typeof req.body?.fileId === "string" ? req.body.fileId : void 0;
-    const directViewUrl = typeof req.body?.directViewUrl === "string" ? req.body.directViewUrl : void 0;
-    const fileName = typeof req.body?.fileName === "string" ? req.body.fileName : void 0;
-    const mimeType = typeof req.body?.mimeType === "string" ? req.body.mimeType : void 0;
-    const fileSize = req.body?.fileSize !== void 0 ? Number(req.body.fileSize) : void 0;
+    const body = parseBody(naf9DriveSubmissionSchema, req.body, res);
+    if (!body) return;
     try {
       const meta = await addNaf9DriveSubmission(req.dbUser.uid, regDbId, {
-        driveUrl,
-        fileUrl,
-        fileId,
-        directViewUrl,
-        fileName,
-        mimeType,
-        fileSize
+        driveUrl: body.driveUrl ?? "",
+        fileUrl: body.fileUrl,
+        fileId: body.fileId,
+        directViewUrl: body.directViewUrl,
+        fileName: body.fileName,
+        mimeType: body.mimeType,
+        fileSize: body.fileSize
       });
-      scheduleBackupSync();
       res.status(201).json({ ok: true, submission: meta });
     } catch (error) {
+      if (error instanceof SegmentUnavailableError) {
+        res.status(403).json({ error: error.message, code: error.code });
+        return;
+      }
       const msg = error instanceof Error ? error.message : "Failed to save Drive metadata.";
       res.status(400).json({ error: msg });
     }
@@ -7925,7 +8146,6 @@ async function createApp(options = {}) {
     try {
       const isMain = req.dbUser.role === "super_admin" && req.dbUser.active;
       await deleteNaf9Submission(subId, req.dbUser.uid, isMain);
-      scheduleBackupSync();
       res.json({ ok: true });
     } catch (error) {
       if (error instanceof Error && error.message === "FORBIDDEN") {
@@ -7936,14 +8156,118 @@ async function createApp(options = {}) {
       res.status(400).json({ error: msg });
     }
   });
-  app.get("/api/admin/payments", requireAuth, requireSuperAdmin, async (_req, res) => {
+  app.get("/api/admin/payments", requireAuth, requireSuperAdmin, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     try {
-      const data = await listAdminPayments();
+      const data = await listAdminPayments({
+        page: Number(req.query["page"]) || 1,
+        pageSize: Number(req.query["pageSize"]) || 50,
+        search: typeof req.query["search"] === "string" ? req.query["search"].slice(0, 120) : "",
+        segment: typeof req.query["segment"] === "string" ? req.query["segment"].slice(0, 120) : "",
+        status: typeof req.query["status"] === "string" ? req.query["status"].slice(0, 32) : "",
+        caCode: typeof req.query["caCode"] === "string" ? req.query["caCode"].slice(0, 60) : ""
+      });
       res.json(data);
     } catch (error) {
       console.error("GET /api/admin/payments error:", error);
       res.status(500).json({ error: "Failed to load payments." });
+    }
+  });
+  app.get("/api/admin/payments/export.csv", requireAuth, requireSuperAdmin, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const query = {
+      search: typeof req.query["search"] === "string" ? req.query["search"].slice(0, 120) : "",
+      segment: typeof req.query["segment"] === "string" ? req.query["segment"].slice(0, 120) : "",
+      status: typeof req.query["status"] === "string" ? req.query["status"].slice(0, 32) : "",
+      caCode: typeof req.query["caCode"] === "string" ? req.query["caCode"].slice(0, 60) : ""
+    };
+    const dateStamp = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    try {
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="9th-naf-2027-registrations-${dateStamp}.csv"`
+      );
+      res.write("\uFEFF");
+      res.write(
+        [
+          "Reg ID",
+          "Ticket ID",
+          "Participant Name",
+          "Institution",
+          "Class / Batch",
+          "Division",
+          "Email",
+          "Phone",
+          "Segment",
+          "Category",
+          "Amount (BDT)",
+          "Payment Method",
+          "Sender Number",
+          "TrxID",
+          "Team Members",
+          "CA Referral Code",
+          "Club Member Ref",
+          "Referral Status",
+          "Awarded Points",
+          "Status",
+          "Rejection Reason",
+          "Verified By",
+          "Drive URLs",
+          "Created At"
+        ].map(csvCell).join(",") + "\r\n"
+      );
+      let exportedCount = 0;
+      for await (const batch of iterateAdminPaymentsForExport(query, 500)) {
+        const chunk = batch.map(
+          (r) => [
+            r.regId,
+            r.ticketId,
+            r.participantName,
+            r.institutionName,
+            r.classBatch,
+            r.division,
+            r.ownerEmail,
+            r.phone,
+            r.segmentTitle,
+            r.segmentCategory,
+            r.amount,
+            r.paymentMethod,
+            r.senderNumber,
+            r.trxId,
+            r.teamMembers,
+            r.caReferralCode,
+            r.clubMemberRef,
+            r.referralStatus,
+            r.awardedPoints,
+            r.status,
+            r.rejectionReason,
+            r.verifiedBy,
+            r.driveUrls,
+            r.createdAt
+          ].map(csvCell).join(",")
+        ).join("\r\n");
+        if (chunk) {
+          exportedCount += batch.length;
+          res.write(chunk + "\r\n");
+        }
+      }
+      res.end();
+      void logAuditEvent(
+        req.dbUser.email,
+        req.dbUser.uid,
+        "export_registrations_csv",
+        "naf9_registrations",
+        `Exported ${exportedCount} registrations to CSV`
+      ).catch(() => {
+      });
+    } catch (error) {
+      console.error("GET /api/admin/payments/export.csv error:", error);
+      if (!res.headersSent) {
+        res.status(500).json({ error: "Failed to export registrations CSV." });
+      } else {
+        res.end();
+      }
     }
   });
   app.post("/api/admin/payments/:id/verify", requireAuth, requireSuperAdmin, async (req, res) => {
@@ -7955,7 +8279,6 @@ async function createApp(options = {}) {
     }
     try {
       const result = await verifyRegistrationPayment(regDbId, req.dbUser.email, req.dbUser.uid);
-      scheduleBackupSync();
       if (result.referralAwarded) {
         scheduleCaSheetsBackupSync();
       }
@@ -7974,7 +8297,6 @@ async function createApp(options = {}) {
     }
     try {
       const result = await resendRegistrationTicketEmailAdmin(regDbId, req.dbUser.email, req.dbUser.uid);
-      scheduleBackupSync();
       res.json(result);
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to resend ticket email.";
@@ -7988,10 +8310,11 @@ async function createApp(options = {}) {
       res.status(400).json({ error: "Invalid registration ID." });
       return;
     }
-    const reason = typeof req.body?.reason === "string" ? req.body.reason : "";
+    const body = parseBody(rejectReasonSchema, req.body, res);
+    if (!body) return;
+    const reason = body.reason || "";
     try {
       await rejectRegistrationPayment(regDbId, reason, req.dbUser.email, req.dbUser.uid);
-      scheduleBackupSync();
       res.json({ ok: true });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to reject payment.";
@@ -8005,22 +8328,15 @@ async function createApp(options = {}) {
       res.status(400).json({ error: "Invalid registration ID." });
       return;
     }
+    const body = parseBody(adminPaymentPatchSchema, req.body, res);
+    if (!body) return;
     try {
       await updateRegistrationAdmin(
         regDbId,
-        {
-          participantName: typeof req.body?.participantName === "string" ? req.body.participantName : void 0,
-          institutionName: typeof req.body?.institutionName === "string" ? req.body.institutionName : void 0,
-          classBatch: typeof req.body?.classBatch === "string" ? req.body.classBatch : void 0,
-          amount: req.body?.amount !== void 0 ? Number(req.body.amount) : void 0,
-          paymentMethod: typeof req.body?.paymentMethod === "string" ? req.body.paymentMethod : void 0,
-          senderNumber: typeof req.body?.senderNumber === "string" ? req.body.senderNumber : void 0,
-          trxId: typeof req.body?.trxId === "string" ? req.body.trxId : void 0
-        },
+        body,
         req.dbUser.email,
         req.dbUser.uid
       );
-      scheduleBackupSync();
       res.json({ ok: true });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to update registration.";
@@ -8036,7 +8352,6 @@ async function createApp(options = {}) {
     }
     try {
       await deleteRegistrationAdmin(regDbId, req.dbUser.email, req.dbUser.uid);
-      scheduleBackupSync();
       res.json({ ok: true });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to delete registration.";
@@ -8055,26 +8370,27 @@ async function createApp(options = {}) {
   });
   app.post("/api/admin/payment-methods", requireAuth, requireSuperAdmin, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const body = parseBody(createPaymentMethodSchema, req.body, res);
+    if (!body) return;
     try {
       const method = await createPaymentMethodAdmin(
         {
-          name: typeof req.body?.name === "string" ? req.body.name : "",
-          accountNumber: typeof req.body?.accountNumber === "string" ? req.body.accountNumber : "",
-          accountType: typeof req.body?.accountType === "string" ? req.body.accountType : "Send Money",
-          instructions: typeof req.body?.instructions === "string" ? req.body.instructions : "",
-          requireTrxId: req.body?.requireTrxId !== false,
-          trxMinLen: req.body?.trxMinLen !== void 0 ? Number(req.body.trxMinLen) : void 0,
-          trxMaxLen: req.body?.trxMaxLen !== void 0 ? Number(req.body.trxMaxLen) : void 0,
-          trxRegex: typeof req.body?.trxRegex === "string" ? req.body.trxRegex : "",
-          trxPlaceholder: typeof req.body?.trxPlaceholder === "string" ? req.body.trxPlaceholder : "9B4K7L2M8P",
-          enabled: req.body?.enabled !== false,
-          sortOrder: req.body?.sortOrder !== void 0 ? Number(req.body.sortOrder) : void 0
+          name: body.name,
+          accountNumber: body.accountNumber ?? "",
+          accountType: body.accountType ?? "Send Money",
+          instructions: body.instructions ?? "",
+          requireTrxId: body.requireTrxId !== false,
+          trxMinLen: body.trxMinLen,
+          trxMaxLen: body.trxMaxLen,
+          trxRegex: body.trxRegex ?? "",
+          trxPlaceholder: body.trxPlaceholder ?? "9B4K7L2M8P",
+          enabled: body.enabled !== false,
+          sortOrder: body.sortOrder
         },
         req.dbUser.email,
         req.dbUser.uid
       );
       invalidateShortCache("payment_methods");
-      scheduleBackupSync();
       res.status(201).json({ ok: true, method });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to create payment method.";
@@ -8088,27 +8404,16 @@ async function createApp(options = {}) {
       res.status(400).json({ error: "Invalid payment method ID." });
       return;
     }
+    const body = parseBody(updatePaymentMethodSchema, req.body, res);
+    if (!body) return;
     try {
       const method = await updatePaymentMethodAdmin(
         methodId,
-        {
-          name: typeof req.body?.name === "string" ? req.body.name : void 0,
-          accountNumber: typeof req.body?.accountNumber === "string" ? req.body.accountNumber : void 0,
-          accountType: typeof req.body?.accountType === "string" ? req.body.accountType : void 0,
-          instructions: typeof req.body?.instructions === "string" ? req.body.instructions : void 0,
-          requireTrxId: typeof req.body?.requireTrxId === "boolean" ? req.body.requireTrxId : void 0,
-          trxMinLen: req.body?.trxMinLen !== void 0 ? Number(req.body.trxMinLen) : void 0,
-          trxMaxLen: req.body?.trxMaxLen !== void 0 ? Number(req.body.trxMaxLen) : void 0,
-          trxRegex: typeof req.body?.trxRegex === "string" ? req.body.trxRegex : void 0,
-          trxPlaceholder: typeof req.body?.trxPlaceholder === "string" ? req.body.trxPlaceholder : void 0,
-          enabled: typeof req.body?.enabled === "boolean" ? req.body.enabled : void 0,
-          sortOrder: req.body?.sortOrder !== void 0 ? Number(req.body.sortOrder) : void 0
-        },
+        body,
         req.dbUser.email,
         req.dbUser.uid
       );
       invalidateShortCache("payment_methods");
-      scheduleBackupSync();
       res.json({ ok: true, method });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to update payment method.";
@@ -8125,7 +8430,6 @@ async function createApp(options = {}) {
     try {
       await deletePaymentMethodAdmin(methodId, req.dbUser.email, req.dbUser.uid);
       invalidateShortCache("payment_methods");
-      scheduleBackupSync();
       res.json({ ok: true });
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Failed to delete payment method.";
@@ -8134,9 +8438,11 @@ async function createApp(options = {}) {
   });
   app.use("/api/gate", requireGateSecret, gateRateLimiter);
   app.post("/api/gate/unlock", gateUnlockRateLimiter, async (req, res) => {
-    const code1 = typeof req.body?.code1 === "string" ? req.body.code1 : "";
-    const code2 = typeof req.body?.code2 === "string" ? req.body.code2 : "";
-    const volunteerName = typeof req.body?.volunteer_name === "string" ? req.body.volunteer_name : "";
+    const body = parseBody(gateUnlockSchema, req.body, res);
+    if (!body) return;
+    const code1 = body.code1;
+    const code2 = body.code2;
+    const volunteerName = body.volunteer_name || "";
     try {
       const result = await unlockGateSession(code1, code2, volunteerName);
       if (!result) {
@@ -8150,7 +8456,9 @@ async function createApp(options = {}) {
     }
   });
   app.post("/api/gate/status", async (req, res) => {
-    const sessionId = typeof req.body?.session_id === "string" ? req.body.session_id : "";
+    const body = parseBody(gateSessionSchema, req.body, res);
+    if (!body) return;
+    const sessionId = body.session_id || "";
     try {
       const active = await verifyActiveGateSession(sessionId);
       if (!active) {
@@ -8164,7 +8472,9 @@ async function createApp(options = {}) {
     }
   });
   app.post("/api/gate/lock", async (req, res) => {
-    const sessionId = typeof req.body?.session_id === "string" ? req.body.session_id : "";
+    const body = parseBody(gateSessionSchema, req.body, res);
+    if (!body) return;
+    const sessionId = body.session_id || "";
     if (!sessionId.trim()) {
       res.status(400).json({ error: "session_id is required." });
       return;
@@ -8178,16 +8488,17 @@ async function createApp(options = {}) {
     }
   });
   app.post("/api/gate/check-in", async (req, res) => {
-    const rawQr = typeof req.body?.qr_payload === "string" ? req.body.qr_payload : typeof req.body?.token === "string" ? req.body.token : typeof req.body?.ticket_id === "string" ? req.body.ticket_id : "";
-    const scannedBy = typeof req.body?.scanned_by === "string" ? req.body.scanned_by : "";
-    const scannedAt = typeof req.body?.scanned_at === "string" ? req.body.scanned_at : void 0;
-    const sessionId = typeof req.body?.session_id === "string" ? req.body.session_id : "";
+    const body = parseBody(gateCheckInSchema, req.body, res);
+    if (!body) return;
+    const rawQr = body.qr_payload || body.token || body.ticket_id || "";
+    const scannedBy = body.scanned_by || "";
+    const scannedAt = body.scanned_at;
+    const sessionId = body.session_id || "";
     try {
       const result = await verifyAndCheckInPass(rawQr, scannedBy, scannedAt, sessionId, {
         requireSignedQr: true
       });
       if (result.status === 200 && result.body && result.body.outcome === "valid") {
-        scheduleBackupSync();
       }
       res.status(result.status).json(result.body);
     } catch (error) {
@@ -8200,14 +8511,15 @@ async function createApp(options = {}) {
     }
   });
   app.post("/api/gate/verify", async (req, res) => {
-    const ticketOrQr = typeof req.body?.qr_payload === "string" ? req.body.qr_payload : typeof req.body?.ticket_id === "string" ? req.body.ticket_id : "";
-    const scannedBy = typeof req.body?.scanned_by === "string" ? req.body.scanned_by : "";
-    const scannedAt = typeof req.body?.scanned_at === "string" ? req.body.scanned_at : void 0;
-    const sessionId = typeof req.body?.session_id === "string" ? req.body.session_id : "";
+    const body = parseBody(gateCheckInSchema, req.body, res);
+    if (!body) return;
+    const ticketOrQr = body.qr_payload || body.ticket_id || body.token || "";
+    const scannedBy = body.scanned_by || "";
+    const scannedAt = body.scanned_at;
+    const sessionId = body.session_id || "";
     try {
       const result = await verifyAndCheckInPass(ticketOrQr, scannedBy, scannedAt, sessionId);
       if (result.status === 200 && result.body && result.body.outcome === "valid") {
-        scheduleBackupSync();
       }
       res.status(result.status).json(result.body);
     } catch (error) {
@@ -8232,8 +8544,10 @@ async function createApp(options = {}) {
     }
   });
   app.post("/api/gate/lookup", async (req, res) => {
-    const ticketId = typeof req.body?.ticket_id === "string" ? req.body.ticket_id : typeof req.body?.ticketId === "string" ? req.body.ticketId : "";
-    const sessionId = typeof req.body?.session_id === "string" ? req.body.session_id : typeof req.headers["x-gate-session"] === "string" ? req.headers["x-gate-session"] : "";
+    const body = parseBody(gateLookupSchema, req.body, res);
+    if (!body) return;
+    const ticketId = body.ticket_id || body.ticketId || "";
+    const sessionId = body.session_id || (typeof req.headers["x-gate-session"] === "string" ? req.headers["x-gate-session"] : "");
     try {
       const result = await lookupGatePassByTicketId(ticketId, sessionId);
       res.status(result.status).json(result.body);
@@ -8243,8 +8557,10 @@ async function createApp(options = {}) {
     }
   });
   app.post("/api/gate/search", async (req, res) => {
-    const query = typeof req.body?.query === "string" ? req.body.query : "";
-    const sessionId = typeof req.body?.session_id === "string" ? req.body.session_id : "";
+    const body = parseBody(gateSearchSchema, req.body, res);
+    if (!body) return;
+    const query = body.query || "";
+    const sessionId = body.session_id || "";
     try {
       const result = await searchGatePasses(query, sessionId);
       res.status(result.status).json(result.body);
@@ -8272,17 +8588,15 @@ async function createApp(options = {}) {
   });
   app.post("/api/admin/scanner/operators", requireAuth, requireSuperAdmin, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    const operatorName = typeof req.body?.operatorName === "string" ? req.body.operatorName : "";
-    const gateLocation = typeof req.body?.gateLocation === "string" ? req.body.gateLocation : "";
-    const customScannerId = typeof req.body?.customScannerId === "string" ? req.body.customScannerId : void 0;
-    const customPin = typeof req.body?.customPin === "string" ? req.body.customPin : void 0;
+    const body = parseBody(createScannerOperatorSchema, req.body, res);
+    if (!body) return;
     try {
       const operator = await createScannerOperatorAdmin({
-        operatorName,
-        gateLocation,
+        operatorName: body.operatorName,
+        gateLocation: body.gateLocation,
         createdBy: req.dbUser.email,
-        customScannerId,
-        customPin
+        customScannerId: body.customScannerId,
+        customPin: body.customPin
       });
       res.status(201).json({ ok: true, operator });
     } catch (error) {
@@ -8301,21 +8615,17 @@ async function createApp(options = {}) {
     async (req, res) => {
       res.setHeader("Cache-Control", "no-store");
       const id = String(req.params["id"] || "").trim();
-      const status = typeof req.body?.status === "string" ? req.body.status.trim() : "";
-      const reason = typeof req.body?.reason === "string" ? req.body.reason : "";
       if (!isValidUuid(id)) {
         res.status(400).json({ error: "Invalid operator ID." });
         return;
       }
-      if (!["active", "inactive", "revoked"].includes(status)) {
-        res.status(400).json({ error: "Invalid status. Must be active, inactive, or revoked." });
-        return;
-      }
+      const body = parseBody(scannerOperatorStatusSchema, req.body, res);
+      if (!body) return;
       try {
         const operator = await setScannerOperatorStatusAdmin(
           id,
-          status,
-          reason,
+          body.status,
+          body.reason || "",
           req.dbUser.email
         );
         res.json({ ok: true, operator });
@@ -8370,8 +8680,10 @@ async function createApp(options = {}) {
     next();
   });
   app.post("/api/scanner/login", scannerLoginRateLimiter, async (req, res) => {
-    const scannerId = typeof req.body?.scanner_id === "string" ? req.body.scanner_id : "";
-    const pin = typeof req.body?.pin === "string" ? req.body.pin : "";
+    const body = parseBody(scannerLoginSchema, req.body, res);
+    if (!body) return;
+    const scannerId = body.scanner_id;
+    const pin = body.pin;
     const userAgent = String(req.headers["user-agent"] || "");
     try {
       const result = await scannerOperatorLogin(scannerId, pin, userAgent);
@@ -8421,8 +8733,10 @@ async function createApp(options = {}) {
       res.status(401).json({ ok: false, code: "UNAUTHORIZED", error: "Missing session token." });
       return;
     }
-    const qrPayload = typeof req.body?.qr_payload === "string" ? req.body.qr_payload : typeof req.body?.token === "string" ? req.body.token : "";
-    const entryScope = req.body?.entry_scope === "daily_entry" ? "daily_entry" : "single_festival_entry";
+    const body = parseBody(scannerVerifySchema, req.body, res);
+    if (!body) return;
+    const qrPayload = body.qr_payload || body.token || "";
+    const entryScope = body.entry_scope === "daily_entry" ? "daily_entry" : "single_festival_entry";
     try {
       const result = await scannerVerifySignedQr(token, qrPayload, entryScope);
       res.status(result.status).json(result.body);
@@ -8441,11 +8755,12 @@ async function createApp(options = {}) {
       res.status(401).json({ ok: false, code: "UNAUTHORIZED", error: "Missing session token." });
       return;
     }
-    const verificationToken = typeof req.body?.verification_token === "string" ? req.body.verification_token : "";
+    const body = parseBody(scannerConfirmSchema, req.body, res);
+    if (!body) return;
+    const verificationToken = body.verification_token;
     try {
       const result = await scannerConfirmCheckin(token, verificationToken);
       if (result.status === 200 && result.body["outcome"] === "valid") {
-        scheduleBackupSync();
       }
       res.status(result.status).json(result.body);
     } catch (error) {
@@ -8500,11 +8815,32 @@ async function createApp(options = {}) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: "spa"
+      appType: "custom"
     });
     app.use(vite.middlewares);
+    app.get("*", async (req, res, next) => {
+      if (req.path === "/api" || req.path.startsWith("/api/")) {
+        res.setHeader("Cache-Control", "no-store");
+        res.status(404).json({ error: "API endpoint not found." });
+        return;
+      }
+      try {
+        const indexPath = path.resolve(__dirname, "index.html");
+        const template = fs.readFileSync(indexPath, "utf8");
+        const transformed = await vite.transformIndexHtml(req.originalUrl, template);
+        const nonce = String(res.locals["cspNonce"] || "");
+        const finalHtml = nonce ? injectScriptNonce(transformed, nonce) : transformed;
+        res.setHeader("Cache-Control", "no-store");
+        res.type("html").send(finalHtml);
+      } catch (err) {
+        vite.ssrFixStacktrace(err);
+        next(err);
+      }
+    });
   } else if (!process.env["VERCEL"]) {
     const distDir = path.resolve(__dirname, "dist");
+    const distIndexPath = path.join(distDir, "index.html");
+    const cachedIndexHtml = fs.existsSync(distIndexPath) ? fs.readFileSync(distIndexPath, "utf8") : "";
     app.use(
       express.static(distDir, {
         index: false,
@@ -8526,12 +8862,11 @@ async function createApp(options = {}) {
         res.status(404).json({ error: "API endpoint not found." });
         return;
       }
+      const nonce = String(res.locals["cspNonce"] || "");
+      const html = cachedIndexHtml || fs.readFileSync(distIndexPath, "utf8");
       res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-      res.sendFile(path.join(distDir, "index.html"));
+      res.type("html").send(nonce ? injectScriptNonce(html, nonce) : html);
     });
-  }
-  if (enableScheduler && !process.env["VERCEL"]) {
-    startBackupSyncScheduler();
   }
   return app;
 }
@@ -8555,10 +8890,9 @@ if (isRunningDirectly()) {
   const cliPort = Number(readCliArg("--port"));
   const listenPort = Number.isFinite(cliPort) && cliPort > 0 ? cliPort : PORT;
   const listenHost = readCliArg("--host") || process.env["HOST"] || "0.0.0.0";
-  createApp({ enableVite: !isProd, enableScheduler: false }).then((app) => {
+  createApp({ enableVite: !isProd2, enableScheduler: false }).then((app) => {
     app.listen(listenPort, listenHost, () => {
       console.log(`NDOBAC server listening on http://${listenHost}:${listenPort}`);
-      startBackupSyncScheduler();
     });
   }).catch((err) => {
     console.error("Server failed to start:", err);
